@@ -23,7 +23,11 @@ otherwise only measure the trend.
 3. Fewer round trips and stopping after the first real gain raised the share of simulated races that
    end above zero by 6 to 12 points in the choosing period and by 9 to 18 points in the check period.
    Section 5 shows what the finished bot does on the same prices.
-4. A 1.5% target did better than 0.8%. A trailing stop made results worse.
+4. At a 90-minute hold a 1.5% target did better than 0.8%. A trailing stop made results worse.
+5. A longer hold gives a better chance of a good day, but it is not an edge either. With a 90-minute hold
+   and 1% stops the `leader` basket ended above zero in about 30% of simulated races and lost 0.5% on
+   average. With 8 hours and 3% stops it is about 44% and 0.2%: fewer round trips, fewer fees and fewer
+   stop-outs.
 
 ## 2. Venue facts the bot is built around
 
@@ -79,17 +83,20 @@ would have no history just when it is needed.
 2. Stop loss under the average entry price: a stop order at the venue, plus a bot-side stop at the
    same level that sells whatever the venue stop left. A holding whose close did not finish keeps a
    stop at the venue until the next try.
-3. Take profit at +1.5%.
-4. Time stop at 90 minutes.
-5. Everything flat 10 minutes before the race ends. No entry in the last 100 minutes.
+3. Take profit.
+4. Time stop: 90 minutes for `cautious`, 8 hours for `leader`.
+5. Everything flat 10 minutes before the race ends. No entry in the last 100 minutes. A `leader` basket
+   bought after 03:50Z on 23 December is therefore closed by the end of the race, not by its time stop.
+
+The levels of both profiles are in section 5.
 
 **Split guard.** If equity falls by the guard percentage below its value at the start of the current
 split: cancel, flatten, and open nothing until the next split. Fill-floor orders are the only
 exception. The split's starting equity is stored, so a restart keeps it.
 
 The guard is a trigger, not a ceiling on the loss. It sells at the market once equity is through the
-level, and in a fast fall the later clips fill lower. The worst split in the replay lost 1.70% with the
-leader's 1.0% guard.
+level, and in a fast fall the later clips fill lower. The worst split in the replay lost 3.60% with the
+leader's 3.0% guard.
 
 **Profit bank.** Once flat and up by the bank percentage on the race, open nothing more. This is the
 brief's optional profit lock, applied to the whole race.
@@ -104,41 +111,41 @@ trips in BTC or ETH two minutes apart until it shows 12. Twelve such fills cost 
 | Position unit | one coin | basket ETH + SOL + XRP |
 | Size | 11.5% per coin, at most 3 coins (34.5%) | 88% in equal parts (29.3% each) |
 | Entries per split | 3 coins | 3 baskets |
-| Stop loss | 0.8% | 1.0% |
-| Take profit | 1.5% | 1.5% |
-| Time stop | 90 min | 90 min |
-| Split guard | 0.8% | 1.0% |
+| Stop loss | 0.8% | 3.0% |
+| Take profit | 1.5% | 2.0% |
+| Time stop | 90 min | 480 min |
+| Split guard | 0.8% | 3.0% |
 | Profit bank | +0.08% | +0.25% |
 | Patience | 180 min | 120 min |
 | Pause after a close | 30 min | 30 min |
 
-If the whole leader basket is stopped out, it costs about 1.06% of equity with fees. That trips the
-split guard, so a losing split usually ends after one basket. The limit of three is reached only
-when baskets end near zero.
+If the whole leader basket is stopped out, it costs about 2.82% of equity with fees. That is just short
+of the 3% guard, so a second basket in the same split is still possible, and any further loss then
+trips the guard.
 
 The leader basket leaves out BTC and BNB on purpose. Fees are the same for every coin, so a coin that
 moves more has a better chance of covering them. Over 90 minutes the typical move is 74 bps for BTC,
 73 for BNB, 84 for XRP, 85 for ETH and 89 for SOL, and BNB has the widest spread.
 
-**Both profiles on past prices.** `node bot/replay.mjs --days 90 --late 150` runs the real engine and
+**Both profiles on past prices.** `node bot/replay.mjs --days 90 --late 270` runs the real engine and
 trader against a paper venue: one race every 6 hours, on prices as they were and mirrored, with the bot
-starting 150 minutes after the window opens. Neighbouring races share most of their prices, so the
+starting 270 minutes after the window opens. Neighbouring races share most of their prices, so the
 sample is smaller than the count suggests.
 
 | | `cautious` first 60 days | `leader` first 60 days | `cautious` last 30 days | `leader` last 30 days |
 |---|---|---|---|---|
 | Races | 476 | 476 | 234 | 234 |
-| Mean result | -0.12% | -0.49% | -0.11% | -0.50% |
-| Median result | -0.14% | -0.63% | -0.13% | -0.57% |
-| Worst 5% end below | -0.47% | -1.93% | -0.51% | -2.22% |
-| Worst split | -0.49% | -1.56% | -0.41% | -1.70% |
-| Score above 0 | 25% | 29% | 36% | 34% |
-| Result above +0.22% | 5% | 27% | 9% | 32% |
-| Result above +0.74% | 0% | 11% | 0% | 13% |
+| Mean result | -0.11% | -0.21% | -0.10% | -0.22% |
+| Median result | -0.13% | -0.15% | -0.13% | -0.00% |
+| Worst 5% end below | -0.44% | -2.73% | -0.47% | -3.11% |
+| Worst split | -0.40% | -3.29% | -0.38% | -3.60% |
+| Score above 0 | 26% | 42% | 35% | 48% |
+| Result above +0.22% | 5% | 39% | 9% | 44% |
+| Result above +0.74% | 0% | 25% | 0% | 36% |
 | Race rules broken | 0 | 0 | 0 | 0 |
 
-The two have a similar chance of ending above zero. `leader` can win more and loses about four times as
-much on average.
+`leader` ends above zero more often and can win much more. It also loses about twice as much on average,
+and its bad days are more than six times as bad.
 
 ## 6. Orders
 
@@ -181,10 +188,14 @@ much on average.
 3. No trailing stop. It was optional, and it made results worse.
 4. The profit lock counts over the race, not per split.
 5. The leader basket holds three coins of the universe, not all of them.
+6. `leader` holds for up to 8 hours with a 3% stop, a 3% split guard and a 2% target. The brief proposed
+   30 to 90 minutes, 0.6 to 1.0%, 0.8 to 1.0% and 0.8 to 1.5%. The owner decided this on 22 December
+   after seeing the simulations. `cautious` kept the brief's ranges.
 
 ## 10. Limits
 
-- With no entry edge, most races are expected to end at or below zero with either profile.
+- With no entry edge, more than half of all races are expected to end at or below zero with either
+  profile.
 - Simulated fills assume a small fixed slippage and that one order fills $15,000 in BTC, ETH and SOL and
   $5,000 in XRP and BNB. Real fills are worse in a fast market.
 - If the machine goes down, only the stops at the venue still work: no time stop, no target, no guard.

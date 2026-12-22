@@ -58,7 +58,8 @@ export async function simulateRace(market, from, profile, { late = 150 } = {}) {
 
   const holding = () => Object.keys(trader.state().engine?.open ?? {}).length > 0;
   const equity = async () => Number((await paper.account()).equity);
-  let peak = 0;
+  let highest = 0; // equity
+  let peak = 0; // most ever deployed, at cost, as a share of the highest equity until then
 
   function setPrices(prices) {
     quotes = Object.fromEntries(
@@ -69,9 +70,10 @@ export async function simulateRace(market, from, profile, { late = 150 } = {}) {
 
   async function step() {
     await trader.step();
+    highest = Math.max(highest, await equity());
     if (!holding()) return;
     const cost = (await paper.positions()).reduce((sum, p) => sum + Number(p.qty) * Number(p.avg_cost), 0);
-    peak = Math.max(peak, cost / (await equity()));
+    peak = Math.max(peak, cost / highest);
   }
 
   // A price that jumps over a target would be sold at the top of the jump. Stop at the target first.

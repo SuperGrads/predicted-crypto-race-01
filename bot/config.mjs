@@ -11,8 +11,6 @@ export const UNIVERSE = Object.freeze(['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD
 const shared = {
   entryZ: -1.2, // sigmas from the 4-hour VWAP that count as a pullback
   patientZ: 0, // the same threshold after a long wait
-  takeProfit: 0.015,
-  holdMinutes: 90,
   pauseMinutes: 30,
   entriesPerSplit: 3,
 };
@@ -27,11 +25,13 @@ export const PROFILES = Object.freeze({
     totalCap: 0.345,
     rsiEntry: 30,
     stopLoss: 0.008,
+    takeProfit: 0.015,
+    holdMinutes: 90,
     splitGuard: 0.008,
     bank: 0.0008,
     patienceMinutes: 180,
   }),
-  // Three coins together, most of the equity, for a limited time.
+  // Three coins together, most of the equity, for up to eight hours.
   leader: Object.freeze({
     ...shared,
     name: 'leader',
@@ -39,18 +39,33 @@ export const PROFILES = Object.freeze({
     perCoin: 0.88 / 3,
     totalCap: 0.88,
     rsiEntry: null,
-    stopLoss: 0.01,
-    splitGuard: 0.01,
+    stopLoss: 0.03,
+    takeProfit: 0.02,
+    holdMinutes: 480,
+    splitGuard: 0.03,
     bank: 0.0025,
     patienceMinutes: 120,
   }),
 });
 
 // The ranges approved for this race. A profile outside them does not start.
-const COMMON = { stopLoss: [0.006, 0.01], takeProfit: [0.008, 0.015], holdMinutes: [30, 90], splitGuard: [0.008, 0.01] };
 const APPROVED = {
-  cautious: { ...COMMON, perCoin: [0.1, 0.15], totalCap: [0.15, 0.35] },
-  leader: { ...COMMON, perCoin: [0.1, 0.3], totalCap: [0.5, 0.9] },
+  cautious: {
+    perCoin: [0.1, 0.15],
+    totalCap: [0.15, 0.35],
+    stopLoss: [0.006, 0.01],
+    takeProfit: [0.008, 0.015],
+    holdMinutes: [30, 90],
+    splitGuard: [0.008, 0.01],
+  },
+  leader: {
+    perCoin: [0.1, 0.3],
+    totalCap: [0.5, 0.9],
+    stopLoss: [0.006, 0.03],
+    takeProfit: [0.008, 0.02],
+    holdMinutes: [30, 480],
+    splitGuard: [0.008, 0.03],
+  },
 };
 
 export function checkProfile(profile) {

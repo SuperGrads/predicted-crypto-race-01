@@ -55,8 +55,7 @@ test('on random prices, calm and wild, every rule of the race holds', async () =
       assert.ok(run.fills >= 10, `${name}: only ${run.fills} fills`);
       assert.equal(run.holding, 0, `${name}: flat at the end`);
       assert.equal(run.openOrders, 0, `${name}: no order left`);
-      // at cost over current equity, which a loss makes a little larger; a fourth coin would show
-      assert.ok(run.peak > 0 && run.peak <= profile.totalCap * 1.03, `${name}: ${run.peak} deployed`);
+      assert.ok(run.peak > 0 && run.peak <= profile.totalCap * 1.002, `${name}: ${run.peak} deployed`);
       assert.deepEqual(events.filter((e) => e.type === 'problem' || e.reason === 'cash_only'), [], name);
       assert.equal(new Set(orders.map((o) => o.client_order_id)).size, orders.length, name);
       const late = orders.filter((o) => o.side === 'buy' && Number(o.notional) > 20 && Date.parse(o.accepted_at) >= Date.parse('2026-12-23T10:21:00Z'));
@@ -78,17 +77,17 @@ test('in a steady fall the filter keeps the bot out and the fill floor makes the
 
 test('one basket that reaches its target earns what the arithmetic says', async () => {
   // Everything creeps up, so the filter stays open and nothing is cheap. All but BTC dip 0.8% from
-  // 13:00 to 13:20 and climb 2.4% over the next hour.
+  // 13:00 to 13:20 and climb 3.2% over the next 80 minutes.
   const wave = (symbol, i) => {
     if (symbol !== 'BTC-USD' && i >= 60 && i < 80) return -0.0004;
-    if (symbol !== 'BTC-USD' && i >= 80 && i < 140) return 0.0004;
+    if (symbol !== 'BTC-USD' && i >= 80 && i < 160) return 0.0004;
     return 0.00001;
   };
   const run = await simulateRace(market(wave), HISTORY, PROFILES.leader, { late: 0 });
   const entries = run.events.filter((e) => e.type === 'buy' && !e.floor);
   assert.equal(entries.length, 3);
-  // 88% of equity gains 1.5% and pays 0.1% twice, plus about 1 bp of slippage and the spread per side
-  const expected = 0.88 * (0.015 - 0.002);
+  // 88% of equity gains 2% and pays 0.1% twice, plus about 1 bp of slippage and the spread per side
+  const expected = 0.88 * (0.02 - 0.002);
   assert.ok(Math.abs(run.equity / 100_000 - 1 - expected) < 0.0005, `${run.equity} against ${expected}`);
   assert.ok(Math.abs(run.splits[0] - (run.equity / 100_000 - 1)) < 1e-9 && run.splits[1] === 0, 'all of it in the first split');
 });
@@ -102,6 +101,6 @@ test('a price that jumps far over the target is sold at the target, not at the t
   };
   const run = await simulateRace(market(jump), HISTORY, PROFILES.leader, { late: 0 });
   assert.equal(run.events.filter((e) => e.type === 'close' && e.reason === 'take profit').length, 3);
-  const expected = 0.88 * (0.015 - 0.002);
+  const expected = 0.88 * (0.02 - 0.002);
   assert.ok(Math.abs(run.equity / 100_000 - 1 - expected) < 0.0005, `${run.equity} against ${expected}`);
 });

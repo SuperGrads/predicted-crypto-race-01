@@ -24,7 +24,7 @@ test('a leader entry: three positions built in clips, each with a full-size stop
   assert.equal(stops.length, 3);
   for (const { symbol, qty, stop_price } of stops) {
     assert.equal(qty, held[symbol].qty);
-    const below = PRICES[symbol] * 0.99 - Number(stop_price); // 1% under cost, at most one tick lower
+    const below = PRICES[symbol] * 0.97 - Number(stop_price); // 3% under cost, at most one tick lower
     assert.ok(below > -1e-9 && below < Number(TICKS[symbol]) * 1.01, `${symbol} ${stop_price}`);
   }
 });
@@ -41,7 +41,7 @@ test('taking profit cancels the stop first, then sells the exact holding', async
   const b = await bench();
   await b.trader.step();
   const before = (await b.held())['ETH-USD'];
-  b.price({ 'ETH-USD': 1_630 });
+  b.price({ 'ETH-USD': 1_640 }); // over the target
   await b.trader.step();
   assert.equal((await b.held())['ETH-USD'], undefined);
   const eth = (await b.orders()).filter((o) => o.symbol === 'ETH-USD' && o.side === 'sell');
@@ -54,7 +54,7 @@ test('a stop that fires at the venue is accepted as it is', async () => {
   const b = await bench();
   await b.trader.step();
   const sent = (await b.orders()).length;
-  b.price({ 'SOL-USD': 49 });
+  b.price({ 'SOL-USD': 48 });
   b.shape = calm;
   await b.wait(20_000);
   assert.deepEqual(Object.keys(await b.held()).sort(), ['ETH-USD', 'XRP-USD']);
@@ -65,7 +65,7 @@ test('what a partly filled stop leaves over is sold by the bot', async () => {
   const b = await bench({ depth: { 'ETH-USD': 5_000 } });
   await b.trader.step();
   assert.ok(value((await b.held())['ETH-USD']) > 28_700, 'partial fills are ordered again until the size is reached');
-  b.price({ 'ETH-USD': 1_580 });
+  b.price({ 'ETH-USD': 1_550 });
   assert.ok(value((await b.held())['ETH-USD']) > 20_000, 'the stop sold only 5,000 dollars');
   await b.trader.step();
   assert.equal((await b.held())['ETH-USD'], undefined);
@@ -124,7 +124,7 @@ test('buying stops when the price falls to the stop level', async () => {
         if (body.symbol === 'ETH-USD' && first) {
           first = false;
           await self.clock.sleep(300);
-          self.price({ 'ETH-USD': 1_560 }); // 1% below the average of the first two clips
+          self.price({ 'ETH-USD': 1_490 }); // 3% below the average of the first two clips
         }
         return order;
       },
@@ -148,7 +148,7 @@ test('every request is in the journal before it leaves', async () => {
     },
   });
   await b.trader.step();
-  b.price({ 'ETH-USD': 1_630 });
+  b.price({ 'ETH-USD': 1_640 }); // over the target
   await b.trader.step();
   assert.ok((await b.orders()).length > 20);
   assert.deepEqual(missing, []);
@@ -163,8 +163,8 @@ test('exits follow the live price, and the mark of the venue only when there is 
     await b.trader.step();
     for (const stop of await b.stops()) await b.paper.cancel(stop.id); // leave it to the bot
     await b.clock.sleep(300);
-    old = { 'ETH-USD': '1600', 'SOL-USD': '49' };
-    b.price({ 'ETH-USD': 1_580 });
+    old = { 'ETH-USD': '1600', 'SOL-USD': '48' };
+    b.price({ 'ETH-USD': 1_550 });
     b.book['ETH-USD'].usable = usable;
     b.book['SOL-USD'].usable = usable;
     await b.trader.step();
@@ -184,7 +184,7 @@ test('a close that cannot finish leaves a stop at the venue meanwhile', async ()
   });
   await b.trader.step();
   refuse = true;
-  b.price({ 'ETH-USD': 1_630 });
+  b.price({ 'ETH-USD': 1_640 }); // over the target
   await b.trader.step();
   assert.equal((await b.stops()).filter((o) => o.symbol === 'ETH-USD').length, 1);
   refuse = false;
@@ -247,7 +247,7 @@ test('with the journal gone, numbering goes on and the positions are kept', asyn
   await b.wait(10_000);
   assert.deepEqual(await b.held(), held);
   assert.equal((await b.orders()).length, sent, 'the stops at the venue are recognised, not doubled');
-  b.price({ 'ETH-USD': 1_630 });
+  b.price({ 'ETH-USD': 1_640 }); // over the target
   await b.trader.step();
   assert.deepEqual((await b.numbers()).at(-1), sent + 1);
 });
@@ -304,7 +304,7 @@ test('an order that never ends does not hold up the exits of the others', async 
   });
   await b.trader.step();
   b.shape = calm;
-  b.price({ 'ETH-USD': 1_630 });
+  b.price({ 'ETH-USD': 1_640 }); // over the target
   const before = b.clock.now();
   await b.trader.step();
   assert.equal((await b.held())['ETH-USD'], undefined);
@@ -325,7 +325,7 @@ test('orders that are not the bot\'s own, such as the bind order, are never canc
     },
   });
   await b.trader.step();
-  b.price({ 'ETH-USD': 1_630 });
+  b.price({ 'ETH-USD': 1_640 }); // over the target
   await b.trader.step();
   assert.equal(cancelled.length, 1);
   assert.ok(!cancelled.includes('ord_bind'));
@@ -349,7 +349,7 @@ test('the split guard sells everything and stays out until the next split', asyn
 });
 
 test('with both price sources down nothing is opened and holdings still leave on time', async () => {
-  const b = await bench();
+  const b = await bench({ profile: cautious }); // it leaves after 90 minutes
   await b.trader.step();
   b.shape = null;
   b.blocked = null;

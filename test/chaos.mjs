@@ -53,6 +53,7 @@ async function badDay(seed, profile) {
   await reboot();
 
   const seen = { most: 0, crashes: 0, lost: 0 };
+  let highest = 0; // equity, so that a loss does not look like more buying
   while (b.clock.now() < at('23T12:00')) {
     await b.clock.sleep(10_000);
     trouble = b.clock.now() < CALM_FROM;
@@ -68,7 +69,8 @@ async function badDay(seed, profile) {
     }
 
     const cost = Object.values(await b.held()).reduce((sum, p) => sum + p.qty * p.avg_cost, 0);
-    seen.most = Math.max(seen.most, cost / Number((await b.paper.account()).equity));
+    highest = Math.max(highest, Number((await b.paper.account()).equity));
+    seen.most = Math.max(seen.most, cost / highest);
     if (b.clock.now() < CALM_FROM + 60_000 || b.clock.now() > at('23T11:49')) continue;
     const { open } = b.journal.load().engine;
     const stops = await b.stops();
@@ -91,7 +93,7 @@ export async function surviveBadDays(profile, seeds) {
     assert.deepEqual(await b.held(), {}, `${name}: flat at the end`);
     assert.deepEqual(await b.stops(), [], `${name}: no order left`);
     assert.deepEqual(b.journal.load().pending, {}, `${name}: every order accounted for`);
-    assert.ok(seen.most <= profile.totalCap * 1.03, `${name}: ${seen.most} deployed`);
+    assert.ok(seen.most <= profile.totalCap * 1.002, `${name}: ${seen.most} deployed`);
     assert.ok((await b.paper.windowFills()) >= 10, `${name}: fills`);
     const orders = await b.orders();
     assert.ok(orders.every((o) => o.client_order_id.startsWith(`mf1.${COMMIT}.`)), name);

@@ -55,14 +55,27 @@ test('both shipped profiles are inside the approved limits', () => {
   assert.doesNotThrow(() => checkProfile(PROFILES.leader));
 });
 
+test('the exits of both profiles are the ones the user decided on', () => {
+  const exits = ({ stopLoss, takeProfit, holdMinutes, splitGuard }) => ({ stopLoss, takeProfit, holdMinutes, splitGuard });
+  assert.deepEqual(exits(PROFILES.cautious), { stopLoss: 0.008, takeProfit: 0.015, holdMinutes: 90, splitGuard: 0.008 });
+  assert.deepEqual(exits(PROFILES.leader), { stopLoss: 0.03, takeProfit: 0.02, holdMinutes: 480, splitGuard: 0.03 });
+});
+
 test('a profile outside the approved limits is refused', () => {
   const { cautious, leader } = PROFILES;
   assert.throws(() => checkProfile({ ...cautious, perCoin: 0.2 }), /perCoin/);
   assert.throws(() => checkProfile({ ...cautious, totalCap: 0.4 }), /totalCap/);
   assert.throws(() => checkProfile({ ...leader, totalCap: 0.95 }), /totalCap/);
   assert.throws(() => checkProfile({ ...leader, totalCap: 0.6 }), /totalCap/, 'three coins of 29% do not fit in 60%');
-  assert.throws(() => checkProfile({ ...leader, stopLoss: 0.02 }), /stopLoss/);
-  assert.throws(() => checkProfile({ ...leader, takeProfit: 0.03 }), /takeProfit/);
-  assert.throws(() => checkProfile({ ...leader, holdMinutes: 240 }), /holdMinutes/);
-  assert.throws(() => checkProfile({ ...leader, splitGuard: 0.03 }), /splitGuard/);
+  assert.throws(() => checkProfile({ ...leader, stopLoss: 0.031 }), /stopLoss/);
+  assert.throws(() => checkProfile({ ...leader, takeProfit: 0.021 }), /takeProfit/);
+  assert.throws(() => checkProfile({ ...leader, holdMinutes: 481 }), /holdMinutes/);
+  assert.throws(() => checkProfile({ ...leader, splitGuard: 0.031 }), /splitGuard/);
+});
+
+test('the wider limits are for leader only', () => {
+  const { cautious, leader } = PROFILES;
+  for (const field of ['stopLoss', 'takeProfit', 'holdMinutes', 'splitGuard']) {
+    assert.throws(() => checkProfile({ ...cautious, [field]: leader[field] }), new RegExp(field));
+  }
 });

@@ -138,13 +138,18 @@ test('after a long wait a price at or under VWAP is enough', () => {
 
 test('stop loss, take profit and time stop close a position', () => {
   const cases = [
-    [leader, 99.01, 5, undefined],
-    [leader, 99.0, 5, 'stop loss'],
+    [leader, 97.01, 5, undefined],
+    [leader, 97.0, 5, 'stop loss'],
+    [leader, 101.99, 5, undefined],
+    [leader, 102.01, 5, 'take profit'],
+    [leader, 100.2, 479, undefined],
+    [leader, 100.2, 480, 'time stop'],
+    [cautious, 99.21, 5, undefined],
     [cautious, 99.2, 5, 'stop loss'],
-    [leader, 101.49, 5, undefined],
-    [leader, 101.51, 5, 'take profit'],
-    [leader, 100.2, 89, undefined],
-    [leader, 100.2, 90, 'time stop'],
+    [cautious, 101.49, 5, undefined],
+    [cautious, 101.51, 5, 'take profit'],
+    [cautious, 100.2, 89, undefined],
+    [cautious, 100.2, 90, 'time stop'],
   ];
   for (const [profile, bid, minutes, reason] of cases) {
     const state = newState(NOON - 60 * MIN, 100_000);
@@ -157,13 +162,13 @@ test('stop loss, take profit and time stop close a position', () => {
 test('a close that was started is finished even if the price moves back', () => {
   const state = newState(NOON - 60 * MIN, 100_000);
   const positions = { 'ETH-USD': held(100) };
-  assert.equal(decide(state, view(NOON + 5 * MIN, { positions, bids: each(() => 98.9) }), leader).closes.length, 1);
+  assert.equal(decide(state, view(NOON + 5 * MIN, { positions, bids: each(() => 96.9) }), leader).closes.length, 1);
   const again = decide(state, view(NOON + 5 * MIN + 5_000, { positions, bids: each(() => 100) }), leader);
   assert.deepEqual(again.closes, [{ symbol: 'ETH-USD', reason: 'stop loss' }]);
 });
 
 test('a position without any price is still closed by the clock', () => {
-  const v = view(NOON + 91 * MIN, { positions: { 'ETH-USD': held(100) }, bids: each(() => null), usable: each(() => false) });
+  const v = view(NOON + 481 * MIN, { positions: { 'ETH-USD': held(100) }, bids: each(() => null), usable: each(() => false) });
   assert.equal(decide(newState(NOON - 60 * MIN, 100_000), v, leader).closes[0].reason, 'time stop');
 });
 
@@ -171,15 +176,15 @@ test('the split guard flattens, and blocks entries until the next split', () => 
   const state = newState(NOON - 60 * MIN, 100_000);
   decide(state, view(NOON), leader);
   const positions = { 'ETH-USD': held(100), 'SOL-USD': held(100) };
-  const hit = decide(state, view(NOON + 7 * MIN, { positions, equity: 98_999 }), leader);
+  const hit = decide(state, view(NOON + 7 * MIN, { positions, equity: 96_999 }), leader);
   assert.deepEqual(hit.closes, [
     { symbol: 'ETH-USD', reason: 'split guard' },
     { symbol: 'SOL-USD', reason: 'split guard' },
   ]);
   const later = NOON + 200 * MIN;
-  assert.deepEqual(decide(state, view(later, { ...allDip(later), equity: 98_990 }), leader).buys, []);
+  assert.deepEqual(decide(state, view(later, { ...allDip(later), equity: 96_990 }), leader).buys, []);
   const next = at('23T00:05');
-  assert.equal(decide(state, view(next, { ...allDip(next), equity: 98_990 }), leader).buys.length, 3);
+  assert.equal(decide(state, view(next, { ...allDip(next), equity: 96_990 }), leader).buys.length, 3);
 });
 
 test('the guard measures from the start of the split, not of the race', () => {
@@ -188,8 +193,8 @@ test('the guard measures from the start of the split, not of the race', () => {
   const night = at('23T00:01');
   decide(state, view(night, { equity: 99_200 }), leader); // new split starts at 99,200
   const positions = { 'ETH-USD': held(100, night) };
-  assert.equal(decide(state, view(night + MIN, { positions, equity: 98_300 }), leader).closes.length, 0); // -0.91%
-  assert.equal(decide(state, view(night + 2 * MIN, { positions, equity: 98_200 }), leader).closes.length, 1); // -1.01%
+  assert.equal(decide(state, view(night + MIN, { positions, equity: 96_300 }), leader).closes.length, 0); // -2.92%
+  assert.equal(decide(state, view(night + 2 * MIN, { positions, equity: 96_200 }), leader).closes.length, 1); // -3.02%
 });
 
 test('once flat with the gain banked, nothing more is opened in the race', () => {
@@ -301,12 +306,12 @@ test('the fill floor does nothing when there are enough fills or the count is un
 test('the fill floor still works after the split guard or the bank stopped trading', () => {
   const state = newState(at('23T08:00'), 100_000);
   decide(state, view(at('23T08:00')), leader);
-  decide(state, view(at('23T08:10'), { equity: 98_900 }), leader);
+  decide(state, view(at('23T08:10'), { equity: 96_900 }), leader);
   assert.equal(state.guarded, true);
-  assert.equal(decide(state, view(at('23T09:05'), { fills: 4, equity: 98_900 }), leader).buys.length, 1);
+  assert.equal(decide(state, view(at('23T09:05'), { fills: 4, equity: 96_900 }), leader).buys.length, 1);
   // and the guard does not sell the small holding at once
   const positions = { 'BTC-USD': held(100, at('23T09:05')) };
-  assert.deepEqual(decide(state, view(at('23T09:06'), { fills: 5, equity: 98_900, positions }), leader).closes, []);
+  assert.deepEqual(decide(state, view(at('23T09:06'), { fills: 5, equity: 96_900, positions }), leader).closes, []);
 });
 
 test('the fill floor leaves a coin that is already held alone', () => {
@@ -336,12 +341,12 @@ test('state survives a restart through JSON with the same decisions', () => {
   decide(state, view(NOON, allDip(NOON)), leader);
   const copy = JSON.parse(JSON.stringify(state));
   const positions = { 'ETH-USD': held(100), 'SOL-USD': held(100) };
-  const v = () => view(NOON + 6 * MIN, { positions, equity: 98_950 });
+  const v = () => view(NOON + 6 * MIN, { positions, equity: 96_950 });
   assert.deepEqual(decide(copy, v(), leader), decide(state, v(), leader));
   assert.equal(copy.guarded, true);
 });
 
 test('a holding the journal does not know is adopted from the venue time', () => {
-  const v = view(NOON + 95 * MIN, { positions: { 'SOL-USD': held(100, NOON) } });
-  assert.equal(decide(newState(NOON + 94 * MIN, 100_000), v, leader).closes[0].reason, 'time stop');
+  const v = view(NOON + 485 * MIN, { positions: { 'SOL-USD': held(100, NOON) } });
+  assert.equal(decide(newState(NOON + 484 * MIN, 100_000), v, leader).closes[0].reason, 'time stop');
 });
