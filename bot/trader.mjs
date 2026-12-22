@@ -154,25 +154,27 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
   }
 
   // One venue stop per holding, for exactly what is held. A holding whose close did not finish gets
-  // one too, close() takes it away again before it sells. A stop without a holding goes: a sale whose
-  // answer was lost can still be filled after its coin got a new stop.
+  // one too, close() takes it away again before it sells.
+  async function placeStop({ symbol, qty, avg_cost }, placed) {
+    const own = state.engine.open[symbol];
+    if (!own || own.floor) return;
+    const good = placed.find((stop) => Number(stop.qty) === Number(qty));
+    const tried = stopTried[symbol];
+    if (!good && tried?.qty === qty && clock.now() - tried.at < STOP_RETRY) return;
+    for (const stop of placed) if (stop !== good) await cancelStop(stop);
+    if (good) return;
+    stopTried[symbol] = { qty, at: clock.now() };
+    stopsOut = true;
+    await send(stopSell({ id: nextTag(), symbol, qty, stopPrice: Number(avg_cost) * (1 - profile.stopLoss), tick: ticks[symbol] }));
+  }
+
+  // A stop without a holding goes: a sale whose answer was lost can still be filled after its coin
+  // got a new stop. Every coin is a job of its own, so trouble with one leaves the others protected.
   async function protect() {
     const [positions, stops] = await Promise.all([holdings(), ownStops()]);
     stopsOut = stops.length > 0;
-    for (const stop of stops) if (!positions.some((p) => p.symbol === stop.symbol)) await cancelStop(stop);
-    for (const { symbol, qty, avg_cost } of positions) {
-      const own = state.engine.open[symbol];
-      if (!own || own.floor) continue;
-      const placed = stops.filter((stop) => stop.symbol === symbol);
-      const good = placed.find((stop) => Number(stop.qty) === Number(qty));
-      const tried = stopTried[symbol];
-      if (!good && tried?.qty === qty && clock.now() - tried.at < STOP_RETRY) continue;
-      for (const stop of placed) if (stop !== good) await cancelStop(stop);
-      if (good) continue;
-      stopTried[symbol] = { qty, at: clock.now() };
-      stopsOut = true;
-      await send(stopSell({ id: nextTag(), symbol, qty, stopPrice: Number(avg_cost) * (1 - profile.stopLoss), tick: ticks[symbol] }));
-    }
+    const leftOver = stops.filter((stop) => !positions.some((p) => p.symbol === stop.symbol));
+    await attempt([...positions.map((p) => placeStop(p, stops.filter((stop) => stop.symbol === p.symbol))), ...leftOver.map(cancelStop)]);
   }
 
   // The official count, or this bot's own if the venue cannot tell. null while it does not matter.

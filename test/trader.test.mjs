@@ -292,6 +292,33 @@ test('a stop that outlives its holding is taken away: beside other holdings, whe
   }
 });
 
+test('a stop that cannot be cancelled does not keep the other coins from getting theirs', async () => {
+  const coins = ['ETH-USD', 'SOL-USD', 'XRP-USD'];
+  const order = (symbol, rest) => ({ client_order_id: 'mf1.00000000.1', symbol, asset_class: 'crypto', type: 'market', time_in_force: 'gtc', ...rest });
+  for (const symbol of coins) {
+    for (const change of ['sold', 'grown']) {
+      let stuck = null;
+      const cancel = (paper) => async (id) => {
+        if (id === stuck) throw new VenueError('DELETE /v1/orders: 500');
+        return paper.cancel(id);
+      };
+      const b = await bench({ wrap: { cancel } });
+      await b.trader.step();
+      b.shape = calm;
+      // behind the bot's back this holding is sold or grows, and the other two lose their stops
+      for (const stop of await b.stops()) {
+        if (stop.symbol === symbol) stuck = stop.id;
+        else await b.paper.cancel(stop.id);
+      }
+      const { qty } = (await b.held())[symbol];
+      await b.paper.place(order(symbol, change === 'sold' ? { side: 'sell', qty } : { side: 'buy', notional: '1600.00' }));
+      await b.wait(40_000);
+      assert.equal(Object.keys(await b.held()).length, change === 'sold' ? 2 : 3);
+      assert.deepEqual((await b.stops()).map((s) => s.symbol).sort(), coins, `${symbol} is ${change} and its stop is stuck`);
+    }
+  }
+});
+
 test('with the journal gone, numbering goes on and the positions are kept', async () => {
   const b = await bench();
   await b.trader.step();
