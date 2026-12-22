@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -55,4 +55,13 @@ test('events are appended, one JSON object per line, across restarts', (t) => {
   const lines = readFileSync(join(dir, 'log.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(lines.map(({ type, n }) => [type, n]), [['order', 1], ['fill', 2]]);
   assert.ok(Math.abs(Date.parse(lines[0].at) - Date.now()) < 60_000);
+});
+
+test('a log that cannot be written stops nothing', (t) => {
+  const dir = folder(t);
+  mkdirSync(join(dir, 'log.jsonl')); // as good as a file that another program has locked
+  const journal = createJournal(dir);
+  journal.event('order', { n: 1 });
+  journal.save({ n: 1 });
+  assert.deepEqual(journal.load(), { n: 1 });
 });

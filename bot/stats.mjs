@@ -25,6 +25,7 @@ export function describe(runs) {
     mean: mean(results),
     median: at(0.5),
     worst5: at(0.05),
+    worstSplit: Math.min(...runs.flatMap((run) => run.splits)),
     above: (limit) => results.filter((r) => r > limit).length / results.length,
     traded: share((run) => run.entries > 0),
     scored: share((run) => mppm(run.splits) > 0),

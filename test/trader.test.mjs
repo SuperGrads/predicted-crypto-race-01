@@ -115,6 +115,84 @@ test('buying stops when the price runs away', async () => {
   assert.equal((await b.stops()).find((o) => o.symbol === 'ETH-USD').qty, eth.qty, 'what was bought is protected');
 });
 
+test('buying stops when the price falls to the stop level', async () => {
+  let first = true;
+  const b = await bench({
+    wrap: {
+      place: (paper, self) => async (body) => {
+        const order = await paper.place(body);
+        if (body.symbol === 'ETH-USD' && first) {
+          first = false;
+          await self.clock.sleep(300);
+          self.price({ 'ETH-USD': 1_560 }); // 1% below the average of the first two clips
+        }
+        return order;
+      },
+    },
+  });
+  await b.trader.step();
+  const bought = value((await b.held())['ETH-USD']);
+  assert.ok(bought > 15_900 && bought < 16_100, `$${bought}`);
+});
+
+test('every request is in the journal before it leaves', async () => {
+  const missing = [];
+  const b = await bench({
+    wrap: {
+      place: (paper, self) => async (body) => {
+        const { n, pending } = self.journal.load();
+        const id = body.client_order_id;
+        if (JSON.stringify(pending[id]) !== JSON.stringify(body) || n < Number(id.split('.')[2])) missing.push(id);
+        return paper.place(body);
+      },
+    },
+  });
+  await b.trader.step();
+  b.price({ 'ETH-USD': 1_630 });
+  await b.trader.step();
+  assert.ok((await b.orders()).length > 20);
+  assert.deepEqual(missing, []);
+});
+
+test('exits follow the live price, and the mark of the venue only when there is none', async () => {
+  let old = {};
+  const wrap = { positions: (paper) => async () => (await paper.positions()).map((p) => ({ ...p, mark_price: old[p.symbol] ?? p.mark_price })) };
+  const falling = async (usable) => {
+    old = {};
+    const b = await bench({ wrap });
+    await b.trader.step();
+    for (const stop of await b.stops()) await b.paper.cancel(stop.id); // leave it to the bot
+    await b.clock.sleep(300);
+    old = { 'ETH-USD': '1600', 'SOL-USD': '49' };
+    b.price({ 'ETH-USD': 1_580 });
+    b.book['ETH-USD'].usable = usable;
+    b.book['SOL-USD'].usable = usable;
+    await b.trader.step();
+    return Object.keys(await b.held()).sort();
+  };
+  assert.deepEqual(await falling(true), ['SOL-USD', 'XRP-USD'], 'the live price says ETH fell and SOL did not');
+  assert.deepEqual(await falling(false), ['ETH-USD', 'XRP-USD'], 'without it, the mark says the opposite');
+});
+
+test('a close that cannot finish leaves a stop at the venue meanwhile', async () => {
+  let refuse = false;
+  const b = await bench({
+    wrap: {
+      place: (paper) => async (body) =>
+        refuse && body.side === 'sell' && body.type === 'market' ? { ...body, id: 'x', status: 'rejected', reason: 'volume_cap', filled_qty: '0' } : paper.place(body),
+    },
+  });
+  await b.trader.step();
+  refuse = true;
+  b.price({ 'ETH-USD': 1_630 });
+  await b.trader.step();
+  assert.equal((await b.stops()).filter((o) => o.symbol === 'ETH-USD').length, 1);
+  refuse = false;
+  await b.wait(5_000);
+  assert.equal((await b.held())['ETH-USD'], undefined);
+  assert.equal((await b.stops()).filter((o) => o.symbol === 'ETH-USD').length, 0);
+});
+
 test('after a crash between sending and the answer, nothing is bought twice', async () => {
   let crashed = false;
   const b = await bench({

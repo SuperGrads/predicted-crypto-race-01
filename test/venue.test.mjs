@@ -66,10 +66,12 @@ test('no error shows the key', async (t) => {
 });
 
 test('cancelling an order that is already final is not an error', async (t) => {
-  const { venue, requests } = await setup(t, (r) => (r.path.endsWith('/ord_1') ? refusal(409, 'order_final') : { status: 202, json: ORDER }));
+  const answers = { ord_1: refusal(409, 'order_final'), ord_2: { status: 202, json: ORDER }, ord_3: refusal(404, 'not_found') };
+  const { venue, requests } = await setup(t, (r) => answers[r.path.split('/').at(-1)]);
   await venue.cancel('ord_1');
   await venue.cancel('ord_2');
   assert.deepEqual(requests.map((r) => r.method + r.path), ['DELETE/v1/orders/ord_1', 'DELETE/v1/orders/ord_2']);
+  await assert.rejects(venue.cancel('ord_3'), /not_found/, 'any other refusal is');
 });
 
 test('an order can be found again by its client id', async (t) => {

@@ -204,6 +204,37 @@ test('once flat with the gain banked, nothing more is opened in the race', () =>
   }
 });
 
+test('a gain that is only on paper is not banked', () => {
+  const state = newState(NOON - 60 * MIN, 100_000);
+  decide(state, view(NOON, { equity: 100_400, positions: { 'ETH-USD': held(100) } }), leader);
+  decide(state, view(NOON + 5 * MIN, { equity: 100_100 }), leader); // closed for less
+  const later = NOON + 40 * MIN;
+  assert.equal(decide(state, view(later, { ...allDip(later), equity: 100_100 }), leader).buys.length, 3);
+});
+
+test('a new split allows three entries again', () => {
+  const state = newState(NOON - 60 * MIN, 100_000);
+  for (let i = 0; i < 3; i++) {
+    const now = at('22T21:00') + i * 40 * MIN;
+    decide(state, view(now, allDip(now)), leader);
+    decide(state, view(now + 5 * MIN), leader);
+  }
+  const before = at('22T23:55');
+  const after = at('23T00:00');
+  assert.equal(decide(state, view(before, allDip(before)), leader).buys.length, 0);
+  assert.equal(decide(state, view(after, allDip(after)), leader).buys.length, 3);
+});
+
+test('cautious counts the coins it already sold in this split', () => {
+  const state = newState(NOON - 60 * MIN, 100_000);
+  const first = view(NOON);
+  for (const s of ['BTC-USD', 'ETH-USD']) first.signals[s] = dip(NOON);
+  assert.equal(decide(state, first, cautious).buys.length, 2);
+  decide(state, view(NOON + 5 * MIN), cautious); // both are gone
+  const later = NOON + 40 * MIN;
+  assert.equal(decide(state, view(later, allDip(later)), cautious).buys.length, 1);
+});
+
 test('a pause of 30 minutes follows a close', () => {
   const state = newState(NOON - 60 * MIN, 100_000);
   decide(state, view(NOON, { positions: { 'ETH-USD': held(100) } }), leader);
@@ -283,6 +314,21 @@ test('the fill floor leaves a coin that is already held alone', () => {
   const positions = { 'BTC-USD': held(100, at('23T08:40')) };
   const { buys } = decide(state, view(at('23T09:05'), { fills: 4, positions }), cautious);
   assert.deepEqual(symbols(buys), ['ETH-USD']);
+});
+
+test('the fill floor stays out of the way of the strategy', () => {
+  // its 20 dollars take no room from the third coin
+  const state = newState(at('23T09:00'), 100_000);
+  const now = at('23T09:05');
+  decide(state, view(now - MIN, { fills: 2 }), cautious);
+  const positions = { 'BTC-USD': { qty: '0.2', cost: 100, opened: now }, 'ETH-USD': held(1150, now), 'SOL-USD': held(1150, now) };
+  const v = view(now, { ...allDip(now), positions, bids: each(() => 1150), fills: 3 });
+  assert.deepEqual(symbols(decide(state, v, cautious).buys), ['XRP-USD']);
+
+  // and selling them starts no pause
+  const other = newState(at('23T07:00'), 100_000);
+  decide(other, view(now - MIN, { fills: 2 }), leader);
+  assert.equal(decide(other, view(now, { ...allDip(now), fills: 3 }), leader).buys.filter((b) => !b.floor).length, 3);
 });
 
 test('state survives a restart through JSON with the same decisions', () => {

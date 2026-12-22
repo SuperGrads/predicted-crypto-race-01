@@ -32,12 +32,12 @@ export function coinSignal(candles) {
 }
 
 // True when BTC is falling hard: worse than -1% in an hour, or under a falling 15-minute EMA20.
+// A close under the average pulls the average down, so "under it" already says that it falls.
 export function marketBlocked(btcCandles) {
   const bars = aggregate(btcCandles, 15);
   if (bars.length < 30) return null; // the average has not settled yet
   const last = btcCandles.at(-1);
   const hourAgo = btcCandles.findLast((c) => c.t <= last.t - 60 * MINUTE);
   if (last.c / hourAgo.c - 1 < -0.01) return true;
-  const line = ema(bars.map((bar) => bar.c), 20);
-  return bars.at(-1).c < line.at(-1) && line.at(-1) < line.at(-2);
+  return bars.at(-1).c < ema(bars.map((bar) => bar.c), 20).at(-1);
 }

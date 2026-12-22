@@ -25,7 +25,7 @@ const COUNT_FROM = RACE.end - 185 * MINUTE; // the fill count matters from here 
 export function createTrader({ venue, feed, clock, profile, commit8, journal, ticks }) {
   let state = null; // { n, fills, pending, engine }, all that a restart needs
   let counted = { at: 0, fills: null };
-  const stopTried = {}; // symbol -> { qty, at } of the last stop sent
+  const stopTried = {}; // symbol -> { qty, at } of the last stop sent, for the pause between tries
   const save = () => journal.save(state);
 
   async function start() {
@@ -129,6 +129,7 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
   async function cancelStop(stop) {
     await venue.cancel(stop.id);
     await untilFinal(await venue.order(stop.id));
+    delete stopTried[stop.symbol]; // the pause is for stops the venue ended, not for this one
   }
 
   // The size always comes from the venue, read again before every order, so it cannot oversell.
@@ -151,12 +152,13 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
     }
   }
 
-  // One venue stop per holding, for exactly what is held.
+  // One venue stop per holding, for exactly what is held. A holding whose close did not finish gets
+  // one too, close() takes it away again before it sells.
   async function protect() {
     const [positions, stops] = await Promise.all([venue.positions(), ownStops()]);
     for (const { symbol, qty, avg_cost } of positions) {
       const own = state.engine.open[symbol];
-      if (!own || own.floor || own.closing) continue;
+      if (!own || own.floor) continue;
       const placed = stops.filter((stop) => stop.symbol === symbol);
       const good = placed.find((stop) => Number(stop.qty) === Number(qty));
       const tried = stopTried[symbol];

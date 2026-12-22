@@ -92,3 +92,16 @@ test('one basket that reaches its target earns what the arithmetic says', async 
   assert.ok(Math.abs(run.equity / 100_000 - 1 - expected) < 0.0005, `${run.equity} against ${expected}`);
   assert.ok(Math.abs(run.splits[0] - (run.equity / 100_000 - 1)) < 1e-9 && run.splits[1] === 0, 'all of it in the first split');
 });
+
+test('a price that jumps far over the target is sold at the target, not at the top', async () => {
+  const jump = (symbol, i) => {
+    if (symbol !== 'BTC-USD' && i >= 60 && i < 80) return -0.0004;
+    if (symbol !== 'BTC-USD' && i >= 80 && i < 90) return 0.0004;
+    if (symbol !== 'BTC-USD' && i === 110) return 0.05;
+    return 0.00001;
+  };
+  const run = await simulateRace(market(jump), HISTORY, PROFILES.leader, { late: 0 });
+  assert.equal(run.events.filter((e) => e.type === 'close' && e.reason === 'take profit').length, 3);
+  const expected = 0.88 * (0.015 - 0.002);
+  assert.ok(Math.abs(run.equity / 100_000 - 1 - expected) < 0.0005, `${run.equity} against ${expected}`);
+});

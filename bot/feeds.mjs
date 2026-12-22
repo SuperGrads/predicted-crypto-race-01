@@ -20,11 +20,8 @@ export function createFeed({ symbols, clock, hosts = HOSTS, timeoutMs = 4_000 })
     return response.json();
   }
 
-  async function krakenResult(path) {
-    const { error, result } = await getJson(hosts.kraken + path);
-    if (error?.length) throw new Error(error.join(', '));
-    return result;
-  }
+  // With an error message there is no result, and reading from it fails like any other bad answer.
+  const krakenResult = async (path) => (await getJson(hosts.kraken + path)).result;
 
   function note(source, symbol, bid, ask, at) {
     if (bid > 0 && ask >= bid && ask < bid * 1.01) seen[source][symbol] = { bid, ask, at };

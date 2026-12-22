@@ -107,7 +107,6 @@ function pickBasket(state, view, profile, fresh, pullback) {
   const { signals, usable } = view;
   const basket = profile.basket.filter((s) => s in signals);
   if (strategyOpen(state) || basket.some((s) => state.open[s] || !usable[s])) return [];
-  if (fresh.length < 3) return [];
   const lowest = Math.min(...[0, 1, 2].map((k) => mean(fresh.map((s) => signals[s].z[k]))));
   const turned = fresh.filter((s) => signals[s].up).length;
   return lowest <= pullback && turned >= 0.6 * Object.keys(signals).length ? basket : [];

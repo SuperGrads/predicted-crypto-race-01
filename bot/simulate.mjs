@@ -1,6 +1,6 @@
 // Runs the real trader and engine through one race day, on recorded candles and the paper venue.
 import { RACE, UNIVERSE } from './config.mjs';
-import { createPaper } from './paper.mjs';
+import { DEPTH, createPaper } from './paper.mjs';
 import { coinSignal, marketBlocked } from './signal.mjs';
 import { createTrader } from './trader.mjs';
 
@@ -10,7 +10,6 @@ const HISTORY = 720; // minutes of candles behind every signal, as in the live f
 const DAY = 1_440;
 const FLOOR_FROM = DAY - 180;
 const HALF_SPREAD = { 'BTC-USD': 0.00001, 'ETH-USD': 0.00004, 'SOL-USD': 0.00009, 'XRP-USD': 0.00003, 'BNB-USD': 0.0002 };
-const DEPTH = { 'BTC-USD': 15_000, 'ETH-USD': 15_000, 'SOL-USD': 15_000, 'XRP-USD': 5_000, 'BNB-USD': 5_000 };
 
 // candles: { symbol: [{ t, o, h, l, c, v }] }, the same minutes for every coin and no gaps.
 export function prepare(candles) {
@@ -103,11 +102,12 @@ export async function simulateRace(market, from, profile, { late = 150 } = {}) {
     }
     for (let k = 0; k < 4; k++) {
       clock.time = Math.max(clock.time, began + 5_000 + k * 15_000);
+      // with nothing held there is nothing to decide between two bars, except for the fill floor
+      if (!holding() && !(k === 0 && (newBar || minute >= FLOOR_FROM))) continue;
       const prices = priceAt(i, k);
       if (holding()) await pauseAtTargets(prices);
       setPrices(prices);
-      // with nothing held there is nothing to decide between two bars, except for the fill floor
-      if (holding() || (k === 0 && (newBar || minute >= FLOOR_FROM))) await step();
+      await step();
     }
   }
 

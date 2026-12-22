@@ -51,8 +51,13 @@ export function createJournal(dir, { rename = renameSync } = {}) {
       move(next, file);
     },
 
+    // For people to read. A line that cannot be written must not keep an order from going out.
     event(type, data = {}) {
-      appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), type, ...data })}\n`);
+      try {
+        appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), type, ...data })}\n`);
+      } catch {
+        // the window still shows it
+      }
     },
   };
 }

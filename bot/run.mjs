@@ -9,7 +9,7 @@ import { RACE, UNIVERSE, readLaunch } from './config.mjs';
 import { createFeed } from './feeds.mjs';
 import { createJournal } from './journal.mjs';
 import { onlyCopy } from './lock.mjs';
-import { createPaper } from './paper.mjs';
+import { DEPTH, createPaper } from './paper.mjs';
 import { createTrader } from './trader.mjs';
 import { createVenue } from './venue.mjs';
 
@@ -17,7 +17,6 @@ const PORT = { live: 47_821, cautious: 47_822, leader: 47_823 };
 const STATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'state');
 const STEP = 5_000;
 const REPORT = 60_000;
-const DEPTH = { 'BTC-USD': 15_000, 'ETH-USD': 15_000, 'SOL-USD': 15_000, 'XRP-USD': 5_000, 'BNB-USD': 5_000 };
 
 const clock = { now: Date.now, sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
 const say = (text) => console.log(`${new Date().toLocaleTimeString('en-GB')}  ${text}`);

@@ -64,6 +64,7 @@ function table(blocks) {
     ['mean result', (d) => percent(2)(d.mean)],
     ['median result', (d) => percent(2)(d.median)],
     ['worst 5% below', (d) => percent(2)(d.worst5)],
+    ['worst split', (d) => percent(2)(d.worstSplit)],
     ['score above 0', (d) => percent(0)(d.scored)],
     ['above +0.07%', (d) => percent(0)(d.above(0.0007))],
     ['above +0.22%', (d) => percent(0)(d.above(0.0022))],

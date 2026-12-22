@@ -73,7 +73,7 @@ async function badDay(seed, profile) {
     const { open } = b.journal.load().engine;
     const stops = await b.stops();
     for (const { symbol, qty } of Object.values(await b.held())) {
-      if (open[symbol].floor || open[symbol].closing) continue;
+      if (open[symbol].floor) continue;
       assert.deepEqual(stops.filter((s) => s.symbol === symbol).map((s) => s.qty), [qty], `one full stop for ${symbol}`);
     }
   }

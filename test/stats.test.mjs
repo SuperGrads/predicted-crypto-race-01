@@ -30,5 +30,6 @@ test('describe counts what matters for a paid place', () => {
   assert.equal(got.above(0), 0.4);
   assert.equal(got.above(0.0074), 0.2);
   assert.equal(got.traded, 1);
+  near(got.worstSplit, -0.02, 1e-9);
   assert.equal(got.broken, 2, 'too few fills, and a reported problem');
 });

@@ -60,6 +60,7 @@ test('a profile outside the approved limits is refused', () => {
   assert.throws(() => checkProfile({ ...cautious, perCoin: 0.2 }), /perCoin/);
   assert.throws(() => checkProfile({ ...cautious, totalCap: 0.4 }), /totalCap/);
   assert.throws(() => checkProfile({ ...leader, totalCap: 0.95 }), /totalCap/);
+  assert.throws(() => checkProfile({ ...leader, totalCap: 0.6 }), /totalCap/, 'three coins of 29% do not fit in 60%');
   assert.throws(() => checkProfile({ ...leader, stopLoss: 0.02 }), /stopLoss/);
   assert.throws(() => checkProfile({ ...leader, takeProfit: 0.03 }), /takeProfit/);
   assert.throws(() => checkProfile({ ...leader, holdMinutes: 240 }), /holdMinutes/);

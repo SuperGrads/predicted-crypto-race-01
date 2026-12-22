@@ -8,10 +8,13 @@ const FEE = 0.001;
 const DELAY = 250;
 const TICKS = { 'BTC-USD': '0.1', 'ETH-USD': '0.01', 'SOL-USD': '0.01', 'XRP-USD': '0.00001', 'BNB-USD': '0.01' };
 
+// Dollars that one market order can fill. An assumption, on the low side of what public orders got.
+export const DEPTH = { 'BTC-USD': 15_000, 'ETH-USD': 15_000, 'SOL-USD': 15_000, 'XRP-USD': 5_000, 'BNB-USD': 5_000 };
+
 const decimal = (units) => (units / UNIT).toFixed(8);
 const iso = (ms) => new Date(ms).toISOString();
 
-// slip: extra cost per side. depth: dollars that one market order can fill, per symbol.
+// slip: extra cost per side. depth: like DEPTH, a coin that is not in it fills any size.
 export function createPaper({ clock, equity = 100_000, slip = 0.0001, depth = {} }) {
   const last = {}; // symbol -> { bid, ask }
   const holdings = {}; // symbol -> { units, cost, opened }
@@ -32,7 +35,7 @@ export function createPaper({ clock, equity = 100_000, slip = 0.0001, depth = {}
   }
 
   function fill(order, wanted, price) {
-    const held = holdings[order.symbol] ?? { units: 0, cost: 0, opened: clock.now() };
+    const held = holdings[order.symbol] ?? { units: 0, cost: 0, opened: iso(clock.now()) };
     if (order.side === 'sell' && wanted > held.units) return finish(order, 'rejected', 'cash_only');
     const units = Math.min(wanted, Math.floor(((depth[order.symbol] ?? Infinity) / price) * UNIT));
     const value = (units / UNIT) * price;
@@ -112,7 +115,6 @@ export function createPaper({ clock, equity = 100_000, slip = 0.0001, depth = {}
         buying_power: String(cash),
         long_market_value: String(worth()),
         fees_total: String(fees),
-        as_of: iso(clock.now()),
       };
     },
 
@@ -124,7 +126,7 @@ export function createPaper({ clock, equity = 100_000, slip = 0.0001, depth = {}
         qty: decimal(units),
         avg_cost: String(cost),
         mark_price: String(last[symbol].bid),
-        opened_at: iso(opened),
+        opened_at: opened,
       }));
     },
 
