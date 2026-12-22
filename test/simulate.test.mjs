@@ -6,7 +6,7 @@ import { prepare, simulateRace } from '../bot/simulate.mjs';
 const MIN = 60_000;
 const OPEN = Date.parse('2026-11-02T12:00:00Z'); // the window starts here, 12 hours of history before it
 const HISTORY = 720;
-const START = { 'BTC-USD': 45_000, 'ETH-USD': 1_600, 'SOL-USD': 50, 'XRP-USD': 0.75, 'BNB-USD': 440 };
+const START = { 'BTC-USD': 45_000, 'ETH-USD': 1_600, 'SOL-USD': 50, 'XRP-USD': 0.75 };
 
 // Small repeatable random numbers, so that a failure can be run again.
 function dice(seed) {

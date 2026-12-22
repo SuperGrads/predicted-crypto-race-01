@@ -7,7 +7,7 @@ const { cautious, leader } = PROFILES;
 const MIN = 60_000;
 const at = (text) => Date.parse(`2026-12-${text}:00Z`);
 const NOON = at('22T14:00'); // a bar boundary inside the first split
-const COINS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'BNB-USD'];
+const COINS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD'];
 const each = (make) => Object.fromEntries(COINS.map((s, i) => [s, make(s, i)]));
 
 const calm = (barEnd) => ({ barEnd, z: [0.5, 0.5, 0.5], rsi: [50, 50, 50], up: true });
@@ -73,10 +73,14 @@ test('leader buys ETH, SOL and XRP together, 88% of equity', () => {
   assert.equal(Math.round(buys.reduce((sum, b) => sum + b.usd, 0)), 88_000);
 });
 
-test('leader waits while fewer than three of five coins turned up', () => {
-  const v = view(NOON, allDip(NOON));
-  for (const s of COINS.slice(0, 3)) v.signals[s].up = false;
-  assert.deepEqual(decide(newState(NOON - 60 * MIN, 100_000), v, leader).buys, []);
+test('leader buys once three of the four coins turned up, not with two', () => {
+  const bought = (falling) => {
+    const v = view(NOON, allDip(NOON));
+    for (const s of COINS.slice(0, falling)) v.signals[s].up = false;
+    return decide(newState(NOON - 60 * MIN, 100_000), v, leader).buys.length;
+  };
+  assert.equal(bought(1), 3);
+  assert.equal(bought(2), 0);
 });
 
 test('the leader basket is all or nothing: one unusable price stops it', () => {
@@ -112,7 +116,7 @@ test('a late candle feed is given 30 seconds before the bar is judged without it
   const state = newState(NOON - 60 * MIN, 100_000);
   const make = (now) => {
     const v = view(now, allDip(NOON));
-    v.signals['BNB-USD'] = calm(NOON - 5 * MIN);
+    v.signals['BTC-USD'] = calm(NOON - 5 * MIN);
     return v;
   };
   assert.equal(decide(state, make(NOON + 5_000), leader).buys.length, 0);

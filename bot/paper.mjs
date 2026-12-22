@@ -6,10 +6,10 @@ import { VenueError } from './venue.mjs';
 const UNIT = 1e8; // quantities are whole numbers of 0.00000001
 const FEE = 0.001;
 const DELAY = 250;
-const TICKS = { 'BTC-USD': '0.1', 'ETH-USD': '0.01', 'SOL-USD': '0.01', 'XRP-USD': '0.00001', 'BNB-USD': '0.01' };
+const TICKS = { 'BTC-USD': '0.1', 'ETH-USD': '0.01', 'SOL-USD': '0.01', 'XRP-USD': '0.00001' };
 
 // Dollars that one market order can fill. An assumption, on the low side of what public orders got.
-export const DEPTH = { 'BTC-USD': 15_000, 'ETH-USD': 15_000, 'SOL-USD': 15_000, 'XRP-USD': 5_000, 'BNB-USD': 5_000 };
+export const DEPTH = { 'BTC-USD': 15_000, 'ETH-USD': 15_000, 'SOL-USD': 15_000, 'XRP-USD': 5_000 };
 
 const decimal = (units) => (units / UNIT).toFixed(8);
 const iso = (ms) => new Date(ms).toISOString();

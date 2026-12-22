@@ -7,7 +7,7 @@ const MINUTE = 60_000;
 const FINAL = ['filled', 'cancelled', 'rejected', 'expired'];
 const MINE = /^mf1\.([0-9a-f]{8})\.(\d+)$/;
 
-const CLIP = { 'BTC-USD': 8_000, 'ETH-USD': 8_000, 'SOL-USD': 8_000, 'XRP-USD': 3_000, 'BNB-USD': 3_000 };
+const CLIP = { 'BTC-USD': 8_000, 'ETH-USD': 8_000, 'SOL-USD': 8_000, 'XRP-USD': 3_000 };
 const SMALLEST = 10; // dollars, twice what the venue is known to fill
 const SHORT_OF = 0.02; // a buy within 2% of its size is complete
 const CHASE = 0.003; // how far above the decision price buying goes on
@@ -26,6 +26,7 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
   let state = null; // { n, fills, pending, engine }, all that a restart needs
   let counted = { at: 0, fills: null };
   const stopTried = {}; // symbol -> { qty, at } of the last stop sent, for the pause between tries
+  let stopsOut = true; // stops may be waiting at the venue, from this run or an earlier one
   const save = () => journal.save(state);
 
   async function start() {
@@ -123,7 +124,7 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
     }
   }
 
-  const holding = async (symbol) => (await venue.positions()).find((p) => p.symbol === symbol && Number(p.qty) > 0);
+  const holdings = async () => (await venue.positions()).filter((p) => Number(p.qty) > 0);
   const ownStops = async () => (await venue.openOrders()).filter((o) => o.type === 'stop' && MINE.test(o.client_order_id));
 
   async function cancelStop(stop) {
@@ -139,7 +140,7 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
     let clip = Infinity;
     let refusals = 0;
     while (clock.now() < until && refusals < MAX_REFUSALS) {
-      const held = await holding(symbol);
+      const held = (await holdings()).find((p) => p.symbol === symbol);
       if (!held) return;
       const price = Number(held.mark_price ?? held.avg_cost);
       const worth = Number(held.qty) * price;
@@ -153,9 +154,12 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
   }
 
   // One venue stop per holding, for exactly what is held. A holding whose close did not finish gets
-  // one too, close() takes it away again before it sells.
+  // one too, close() takes it away again before it sells. A stop without a holding goes: a sale whose
+  // answer was lost can still be filled after its coin got a new stop.
   async function protect() {
-    const [positions, stops] = await Promise.all([venue.positions(), ownStops()]);
+    const [positions, stops] = await Promise.all([holdings(), ownStops()]);
+    stopsOut = stops.length > 0;
+    for (const stop of stops) if (!positions.some((p) => p.symbol === stop.symbol)) await cancelStop(stop);
     for (const { symbol, qty, avg_cost } of positions) {
       const own = state.engine.open[symbol];
       if (!own || own.floor) continue;
@@ -166,6 +170,7 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
       for (const stop of placed) if (stop !== good) await cancelStop(stop);
       if (good) continue;
       stopTried[symbol] = { qty, at: clock.now() };
+      stopsOut = true;
       await send(stopSell({ id: nextTag(), symbol, qty, stopPrice: Number(avg_cost) * (1 - profile.stopLoss), tick: ticks[symbol] }));
     }
   }
@@ -178,12 +183,11 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
   }
 
   async function look() {
-    const [account, positions, quotes, market] = await Promise.all([venue.account(), venue.positions(), feed.quotes(), feed.market()]);
+    const [account, positions, quotes, market] = await Promise.all([venue.account(), holdings(), feed.quotes(), feed.market()]);
     const now = clock.now();
     const view = { now, equity: Number(account.equity), ...market, fills: await fillCount(now), positions: {}, bids: {}, usable: {} };
     for (const [symbol, quote] of Object.entries(quotes)) view.usable[symbol] = quote.usable;
     for (const p of positions) {
-      if (!(Number(p.qty) > 0)) continue;
       const quote = quotes[p.symbol];
       view.positions[p.symbol] = { qty: p.qty, cost: Number(p.avg_cost), opened: Date.parse(p.opened_at) || null };
       // without two sources that agree, the venue's own mark has to do
@@ -212,7 +216,7 @@ export function createTrader({ venue, feed, clock, profile, commit8, journal, ti
     for (const one of closes) journal.event('close', one);
     for (const one of buys) journal.event('buy', one);
     await attempt([...closes.map((c) => close(c)), ...buys.map((b) => buy(b, quotes[b.symbol]))]);
-    if (Object.keys(state.engine.open).length) await attempt([protect()]);
+    if (stopsOut || Object.keys(state.engine.open).length) await attempt([protect()]);
     return view;
   }
 

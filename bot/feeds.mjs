@@ -5,7 +5,7 @@ import { coinSignal, marketBlocked } from './signal.mjs';
 const MINUTE = 60_000;
 const BAR = 5 * MINUTE;
 const HOSTS = { kraken: 'https://api.kraken.com', coinbase: 'https://api.exchange.coinbase.com', binance: 'https://api.binance.com' };
-const KRAKEN = { 'BTC-USD': 'XXBTZUSD', 'ETH-USD': 'XETHZUSD', 'SOL-USD': 'SOLUSD', 'XRP-USD': 'XXRPZUSD', 'BNB-USD': 'BNBUSD' };
+const KRAKEN = { 'BTC-USD': 'XXBTZUSD', 'ETH-USD': 'XETHZUSD', 'SOL-USD': 'SOLUSD', 'XRP-USD': 'XXRPZUSD' };
 const TOLERANCE = 0.0035; // how far apart the two sources may be
 const TRUST = 20_000; // how long a quote counts as current
 const CANDLES = 720;

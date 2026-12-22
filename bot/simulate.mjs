@@ -9,7 +9,7 @@ const BAR = 5;
 const HISTORY = 720; // minutes of candles behind every signal, as in the live feed
 const DAY = 1_440;
 const FLOOR_FROM = DAY - 180;
-const HALF_SPREAD = { 'BTC-USD': 0.00001, 'ETH-USD': 0.00004, 'SOL-USD': 0.00009, 'XRP-USD': 0.00003, 'BNB-USD': 0.0002 };
+const HALF_SPREAD = { 'BTC-USD': 0.00001, 'ETH-USD': 0.00004, 'SOL-USD': 0.00009, 'XRP-USD': 0.00003 };
 
 // candles: { symbol: [{ t, o, h, l, c, v }] }, the same minutes for every coin and no gaps.
 export function prepare(candles) {

@@ -31,8 +31,8 @@ export async function serve(t, handler) {
 
 const MIN = 60_000;
 export const COMMIT = 'fd52ded3';
-export const PRICES = { 'BTC-USD': 45_000, 'ETH-USD': 1_600, 'SOL-USD': 50, 'XRP-USD': 0.75, 'BNB-USD': 440 };
-export const TICKS = { 'BTC-USD': '0.1', 'ETH-USD': '0.01', 'SOL-USD': '0.01', 'XRP-USD': '0.00001', 'BNB-USD': '0.01' };
+export const PRICES = { 'BTC-USD': 45_000, 'ETH-USD': 1_600, 'SOL-USD': 50, 'XRP-USD': 0.75 };
+export const TICKS = { 'BTC-USD': '0.1', 'ETH-USD': '0.01', 'SOL-USD': '0.01', 'XRP-USD': '0.00001' };
 export const calm = { z: [0.5, 0.5, 0.5], rsi: [50, 50, 50], up: true };
 export const dip = { z: [-1, -1.5, -1], rsi: [45, 40, 45], up: true };
 

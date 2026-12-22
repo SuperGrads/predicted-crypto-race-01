@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PROFILES, checkProfile, readLaunch } from '../bot/config.mjs';
+import { PROFILES, UNIVERSE, checkProfile, readLaunch } from '../bot/config.mjs';
 
 const KEY = 'test-key-value-that-must-not-leak';
 const ENV = { CT_API_KEY: KEY, RACE_COMMIT8: 'fd52ded3', PREDICTED_AGENT_HANDLE: 'some-agent' };
+
+test('the universe holds the coins that predicted.gg lists, and BNB is not one of them', () => {
+  assert.deepEqual([...UNIVERSE], ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD']);
+});
 
 test('a launch without --live is a dry run', () => {
   assert.equal(readLaunch(['--profile', 'leader'], ENV).live, false);

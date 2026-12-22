@@ -38,7 +38,15 @@ test('every order carries the race tag, numbered 1, 2, 3 and so on', async () =>
 });
 
 test('taking profit cancels the stop first, then sells the exact holding', async () => {
-  const b = await bench();
+  const inTheWay = []; // stops still open for a coin at the moment it is sold
+  const b = await bench({
+    wrap: {
+      place: (paper) => async (body) => {
+        if (body.side === 'sell' && body.type === 'market') inTheWay.push(...(await paper.openOrders()).filter((o) => o.symbol === body.symbol));
+        return paper.place(body);
+      },
+    },
+  });
   await b.trader.step();
   const before = (await b.held())['ETH-USD'];
   b.price({ 'ETH-USD': 1_640 }); // over the target
@@ -46,8 +54,19 @@ test('taking profit cancels the stop first, then sells the exact holding', async
   assert.equal((await b.held())['ETH-USD'], undefined);
   const eth = (await b.orders()).filter((o) => o.symbol === 'ETH-USD' && o.side === 'sell');
   assert.deepEqual(eth.map((o) => [o.type, o.status, o.qty]), [['stop', 'cancelled', before.qty], ['market', 'filled', before.qty]]);
+  assert.deepEqual(inTheWay, []);
   assert.equal((await b.stops()).length, 2, 'the other two stay protected');
   assert.ok(!b.journal.events.some((e) => e.reason === 'cash_only'));
+});
+
+test('a quantity of zero is not a holding', async () => {
+  const sold = { symbol: 'BTC-USD', asset_class: 'crypto', qty: '0', avg_cost: '45000', mark_price: '45000', opened_at: '2026-12-22T13:00:00Z' };
+  const b = await bench({ wrap: { positions: (paper) => async () => [...(await paper.positions()), sold] } });
+  await b.trader.step();
+  b.shape = calm;
+  await b.wait(10_000);
+  assert.deepEqual(Object.keys(b.trader.state().engine.open).sort(), ['ETH-USD', 'SOL-USD', 'XRP-USD']);
+  assert.deepEqual(b.journal.events.filter((e) => e.type === 'problem'), []);
 });
 
 test('a stop that fires at the venue is accepted as it is', async () => {
@@ -235,6 +254,42 @@ test('a lost answer is looked up instead of being guessed', async () => {
   await b.wait(5_000);
   assert.deepEqual(b.journal.load().pending, {});
   assert.ok(b.journal.events.some((e) => e.type === 'problem' && /TimeoutError/.test(e.message)));
+});
+
+test('a stop that outlives its holding is taken away: beside other holdings, when flat, after a restart', async () => {
+  const others = ['ETH-USD', 'SOL-USD'];
+  for (const { soldBefore, restart } of [{ soldBefore: [] }, { soldBefore: others }, { soldBefore: others, restart: true }]) {
+    let lost = false;
+    let looks = 0; // at the open orders
+    const wrap = {
+      place: (paper) => async (body) => {
+        const order = await paper.place(body);
+        if (lost || body.symbol !== 'XRP-USD' || body.side !== 'sell' || body.type !== 'market') return order;
+        lost = true;
+        throw new VenueError('POST /v1/orders: TimeoutError');
+      },
+      openOrders: (paper) => async () => {
+        looks += 1;
+        return paper.openOrders();
+      },
+    };
+    const b = await bench({ wrap });
+    const rise = (coins) => b.price(Object.fromEntries(coins.map((s) => [s, PRICES[s] * 1.021])));
+    await b.trader.step();
+    rise(soldBefore);
+    await b.wait(10_000);
+    rise(['XRP-USD']);
+    await b.trader.step(); // the sale goes through a moment later, so XRP still looks held and gets a new stop
+    assert.equal((await b.stops()).length, 3 - soldBefore.length, 'the case this test is about');
+    if (restart) await b.boot();
+    await b.wait(10_000);
+    const held = Object.keys(await b.held()).sort();
+    assert.equal(held.length, 2 - soldBefore.length);
+    assert.deepEqual((await b.stops()).map((s) => s.symbol).sort(), held);
+    looks = 0;
+    await b.wait(30_000);
+    assert.equal(looks > 0, held.length > 0, 'with nothing held and no stop left there is nothing to look for');
+  }
 });
 
 test('with the journal gone, numbering goes on and the positions are kept', async () => {

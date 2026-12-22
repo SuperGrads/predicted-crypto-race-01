@@ -7,10 +7,10 @@ choice needs no new commit.
 
 ## 1. What the data says
 
-Measured on 90 days of 1-minute candles (2026-09-23 to 2026-12-22, BTC ETH SOL XRP BNB). The first
-60 days were used to choose, the last 30 days only to check. Every comparison was also run on a
-mirrored market (prices inverted), because BTC fell 47% in the sample and a long-only test would
-otherwise only measure the trend.
+Measured on 90 days of 1-minute candles (2026-09-23 to 2026-12-22, BTC ETH SOL XRP BNB; BNB is not used
+in the end, see section 3). The first 60 days were used to choose, the last 30 days only to check. Every
+comparison was also run on a mirrored market (prices inverted), because BTC fell 47% in the sample and a
+long-only test would otherwise only measure the trend.
 
 1. **There is no entry edge at a 30-90 minute hold.** Pullback entries (1.2 to 1.8 sigma under VWAP,
    with a confirming candle, with or without the regime filter) lose about 18 to 30 bps per trade
@@ -26,7 +26,7 @@ otherwise only measure the trend.
 4. At a 90-minute hold a 1.5% target did better than 0.8%. A trailing stop made results worse.
 5. A longer hold gives a better chance of a good day, but it is not an edge either. With a 90-minute hold
    and 1% stops the `leader` basket ended above zero in about 30% of simulated races and lost 0.5% on
-   average. With 8 hours and 3% stops it is about 44% and 0.2%: fewer round trips, fewer fees and fewer
+   average. With 8 hours and 3% stops it is about 43% and 0.2%: fewer round trips, fewer fees and fewer
    stop-outs.
 
 ## 2. Venue facts the bot is built around
@@ -54,8 +54,9 @@ From the public API contract and about 22,000 public venue events:
 - **Candles for signals:** Binance 1-minute candles, with Kraken as fallback. Signals use only ratios,
   so the USDT quote does not matter.
 - If a price is not usable: no new position in that coin. Exits still run, using the venue's own mark.
-- **Universe:** BTC-USD, ETH-USD, SOL-USD, XRP-USD, BNB-USD, minus any that `/v1/instruments` does not
-  list as tradable when the bot starts. The bot refuses to start with fewer than three.
+- **Universe:** BTC-USD, ETH-USD, SOL-USD and XRP-USD. BNB-USD was planned too, but `/v1/instruments`
+  does not list it. A coin that is not tradable when the bot starts is left out, and with fewer than
+  three the bot refuses to start.
 
 ## 4. Strategy
 
@@ -74,7 +75,7 @@ would have no history just when it is needed.
 - `cautious` buys one coin at a time: z was at or under -1.2 on one of the last three 5-minute closes,
   or RSI(14) was at or under 30, and the last candle closed up and above the previous close.
 - `leader` buys the basket ETH, SOL and XRP together: the average z of the universe was at or under
-  -1.2 on one of the last three closes, and at least 60% of the universe closed up.
+  -1.2 on one of the last three closes, and at least three of the four coins closed up.
 - **Patience.** After a set time without an entry, the z threshold becomes 0 (at or under VWAP). With
   the strict threshold alone the leader profile made no trade in about 6 of 10 simulated races, and a
   race without a trade scores just below 0, which wins nothing.
@@ -125,9 +126,9 @@ If the whole leader basket is stopped out, it costs about 2.82% of equity with f
 of the 3% guard, so a second basket in the same split is still possible, and any further loss then
 trips the guard.
 
-The leader basket leaves out BTC and BNB on purpose. Fees are the same for every coin, so a coin that
-moves more has a better chance of covering them. Over 90 minutes the typical move is 74 bps for BTC,
-73 for BNB, 84 for XRP, 85 for ETH and 89 for SOL, and BNB has the widest spread.
+The leader basket leaves out BTC on purpose. Fees are the same for every coin, so a coin that moves more
+has a better chance of covering them. Over 90 minutes the typical move is 74 bps for BTC, 84 for XRP, 85
+for ETH and 89 for SOL.
 
 **Both profiles on past prices.** `node bot/replay.mjs --days 90 --late 270` runs the real engine and
 trader against a paper venue: one race every 6 hours, on prices as they were and mirrored, with the bot
@@ -137,17 +138,17 @@ sample is smaller than the count suggests.
 | | `cautious` first 60 days | `leader` first 60 days | `cautious` last 30 days | `leader` last 30 days |
 |---|---|---|---|---|
 | Races | 476 | 476 | 234 | 234 |
-| Mean result | -0.11% | -0.21% | -0.10% | -0.22% |
-| Median result | -0.13% | -0.15% | -0.13% | -0.00% |
-| Worst 5% end below | -0.44% | -2.73% | -0.47% | -3.11% |
-| Worst split | -0.40% | -3.29% | -0.38% | -3.60% |
-| Score above 0 | 25% | 42% | 35% | 48% |
-| Result above +0.22% | 5% | 39% | 9% | 44% |
-| Result above +0.74% | 0% | 25% | 0% | 36% |
+| Mean result | -0.11% | -0.28% | -0.09% | -0.17% |
+| Median result | -0.12% | -0.19% | -0.10% | -0.00% |
+| Worst 5% end below | -0.42% | -2.84% | -0.47% | -3.09% |
+| Worst split | -0.39% | -3.29% | -0.38% | -3.60% |
+| Score above 0 | 23% | 41% | 33% | 48% |
+| Result above +0.22% | 6% | 36% | 10% | 47% |
+| Result above +0.74% | 0% | 21% | 0% | 38% |
 | Race rules broken | 0 | 0 | 0 | 0 |
 
-`leader` ends above zero more often and can win much more. It also loses about twice as much on average,
-and its bad days are more than six times as bad.
+`leader` ends above zero more often and can win much more. It also loses more than twice as much on
+average, and its bad days are more than six times as bad.
 
 ## 6. Orders
 
@@ -158,6 +159,7 @@ and its bad days are more than six times as bad.
   and retried after a pause. Buying stops if the price has run 0.3% above the decision price.
 - To close: cancel the venue stop, wait until that order is final, read the holding again, sell it.
 - Sells are always sized from the venue's position, never from memory, so the bot cannot oversell.
+- A venue stop whose holding is gone is cancelled. It can be left over when the answer to a sale is lost.
 
 ## 7. Running for a day
 
@@ -199,6 +201,6 @@ and its bad days are more than six times as bad.
 - With no entry edge, more than half of all races are expected to end at or below zero with either
   profile.
 - Simulated fills assume a small fixed slippage and that one order fills $15,000 in BTC, ETH and SOL and
-  $5,000 in XRP and BNB. Real fills are worse in a fast market.
+  $5,000 in XRP. Real fills are worse in a fast market.
 - If the machine goes down, only the stops at the venue still work: no time stop, no target, no guard.
 - The simulated history is mostly a falling market. The mirrored runs correct for that only in part.

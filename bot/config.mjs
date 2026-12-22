@@ -6,7 +6,7 @@ export const RACE = Object.freeze({
   end: Date.parse('2026-12-23T12:00:00Z'),
 });
 
-export const UNIVERSE = Object.freeze(['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'BNB-USD']);
+export const UNIVERSE = Object.freeze(['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD']);
 
 const shared = {
   entryZ: -1.2, // sigmas from the 4-hour VWAP that count as a pullback
