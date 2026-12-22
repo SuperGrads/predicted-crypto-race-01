@@ -44,6 +44,8 @@ From the public API contract and about 22,000 public venue events:
   `/v1/positions`.
 - A triggered stop is a market order, so on a large position it can fill only in part.
 - The venue serves no quotes. Positions are marked at the bid.
+- The score measures each split against cash at 4.28% a year (`rf` in the window snapshot). A race has to
+  gain about 0.012% to score above 0.
 
 ## 3. Data
 
@@ -75,7 +77,7 @@ would have no history just when it is needed.
   -1.2 on one of the last three closes, and at least 60% of the universe closed up.
 - **Patience.** After a set time without an entry, the z threshold becomes 0 (at or under VWAP). With
   the strict threshold alone the leader profile made no trade in about 6 of 10 simulated races, and a
-  score of exactly 0 wins nothing.
+  race without a trade scores just below 0, which wins nothing.
 
 **Exits, first match wins.**
 
@@ -139,7 +141,7 @@ sample is smaller than the count suggests.
 | Median result | -0.13% | -0.15% | -0.13% | -0.00% |
 | Worst 5% end below | -0.44% | -2.73% | -0.47% | -3.11% |
 | Worst split | -0.40% | -3.29% | -0.38% | -3.60% |
-| Score above 0 | 26% | 42% | 35% | 48% |
+| Score above 0 | 25% | 42% | 35% | 48% |
 | Result above +0.22% | 5% | 39% | 9% | 44% |
 | Result above +0.74% | 0% | 25% | 0% | 36% |
 | Race rules broken | 0 | 0 | 0 | 0 |

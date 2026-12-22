@@ -4,11 +4,17 @@ import { describe, mirror, mppm } from '../bot/stats.mjs';
 
 const near = (got, want, eps) => assert.ok(Math.abs(got - want) < eps, `${got} is not ${want}`);
 
-test('mppm is the race formula: gamma 10, 365 periods', () => {
-  assert.equal(Math.abs(mppm([0, 0])), 0);
-  // by hand: 1.01^-9 = 0.9143398, mean with 1 = 0.9571699, ln = -0.0437744, times -365/9
-  near(mppm([0.01, 0]), 1.77529, 1e-4);
-  assert.ok(mppm([0.01, -0.01]) < 0, 'the same up and down scores below doing nothing');
+test('mppm is the race formula: gamma 10, 365 periods, against cash at 4.28% a year', () => {
+  // by hand: cash earns 0.0428 / 730 = 0.0000586 in half a day, and 365 times ln(1.0000586) = 0.02140
+  near(mppm([0, 0]), -0.0214, 1e-5);
+  // by hand: 1.01^-9 = 0.9143398, mean with 1 = 0.9571699, ln = -0.0437744, times -365/9 = 1.77529, less cash
+  near(mppm([0.01, 0]), 1.75389, 1e-4);
+  assert.ok(mppm([0.01, -0.01]) < mppm([0, 0]), 'the same up and down scores below doing nothing');
+});
+
+test('a race has to beat cash to score above zero', () => {
+  assert.ok(mppm([0.00011, 0]) < 0);
+  assert.ok(mppm([0.00013, 0]) > 0);
 });
 
 test('the mirrored market rises where the real one fell, with highs and lows in place', () => {

@@ -2,8 +2,11 @@
 
 const mean = (values) => values.reduce((sum, x) => sum + x, 0) / values.length;
 
-// The race score: annualised MPPM with gamma 10 over the split returns, risk-free rate 0.
-export const mppm = (returns) => (365 / -9) * Math.log(mean(returns.map((r) => (1 + r) ** -9)));
+// What cash earns in one 12-hour split: 4.28% a year, the rf in the venue's window snapshot on 22 December.
+const CASH = 0.0428 / 365 / 2;
+
+// The race score: annualised MPPM with gamma 10 over the split returns, each measured against cash.
+export const mppm = (returns) => (365 / -9) * Math.log(mean(returns.map((r) => ((1 + r) / (1 + CASH)) ** -9)));
 
 // The same prices upside down, so that a long-only test does not just measure a falling market.
 export function mirror(candles) {
