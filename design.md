@@ -25,9 +25,9 @@ long-only test would otherwise only measure the trend.
    Section 5 shows what the finished bot does on the same prices.
 4. At a 90-minute hold a 1.5% target did better than 0.8%. A trailing stop made results worse.
 5. A longer hold gives a better chance of a good day, but it is not an edge either. With a 90-minute hold
-   and 1% stops the `leader` basket ended above zero in about 30% of simulated races and lost 0.5% on
-   average. With 8 hours and 3% stops it is about 43% and 0.2%: fewer round trips, fewer fees and fewer
-   stop-outs.
+   and 1% stops the `leader` basket ended above zero in 29% of 356 simulated races and lost 0.45% on
+   average. With 8 hours and 3% stops it was 40% and 0.27% in the same races: fewer round trips, fewer
+   fees and fewer stop-outs. (Measured with the final four coins.)
 
 ## 2. Venue facts the bot is built around
 

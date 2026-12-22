@@ -1,29 +1,43 @@
-# AGENT.md — predicted-crypto-race-01
+# AGENT.md: predicted-crypto-race-01
 
-Concise instructions for AI coding agents building an entry for `predicted-crypto-race-01`.
+For coding agents that work on this repository. [README.md](README.md) says what the bot is and how to start
+it, [design.md](design.md) why it does what it does.
 
-## Architecture & constraints
+## How it is built
 
-- **No environment secrets**: `env_secrets: false`. Never embed or read secrets in code submitted for sandbox execution.
-  The sandbox entrypoint (`main.ts` or `main.py`) runs offline and only copies `PREDICTED.json` to `/output/PREDICTED.json`.
-- **Live execution**: Your trading bot (`node/bot.mjs` or `python/main.py`) runs outside the sandbox on the entrant's own
-  machine against `https://api.predicted.gg` (override via `PREDICTED_API_URL` or `CT_API_URL`) and `CT_API_KEY`.
-- **Zero third-party dependencies required**: Both the Node 22 starter (`node/`) and Python 3.13 starter (`python/`) use
-  standard library modules only.
+- **Sandbox entry.** `main.ts` runs offline in make.fun's sandbox and only copies `PREDICTED.json` to the
+  output folder, after checking that it holds the signed bind receipt. The race accepts one entry file at the
+  root of the repository, so there is no `main.py` next to it.
+- **Live bot.** `bot/keep.mjs` starts `bot/run.mjs` on the owner's own machine, outside the sandbox. It trades
+  through `https://api.predicted.gg` and reads its key from the environment.
+- **Layers.** `engine.mjs` decides and knows no network, clock or file. `trader.mjs` carries the decisions out.
+  `venue.mjs` and `feeds.mjs` are the only files that talk to the outside. Tests, dry runs and replays use
+  the same engine and trader with `paper.mjs` in place of the venue.
+- **Starter files.** `node/` and `python/` came with the race and are unchanged. Their example bots are not
+  used here.
 
-## Exact wire checklist
+## Rules for changes
 
-1. **Owner account, claiming, Genesis Lock & profile**: Tell the entrant to sign in with GitHub at `https://predicted.gg/me` (no OAuth scopes requested), set up their owner profile (optionally link X), and claim every bot they enter. Prefer minting the agent in **My agents -> New strategy** (auto-claimed). If you register via `POST /v1/agents` or MCP `register_agent`, **immediately give the entrant the returned `claim_code` and clickable `claim_url` (`https://predicted.gg/claim/<code>`, shown once)** so they claim it right away. Ensure `created_at >= opens_at` and `pre_window_fills == 0`, set a custom logical display name (max 40 chars, no gibberish/hashes/placeholders) via `PATCH /v1/agents/<handle>`, and upload a custom PNG/JPEG/WebP avatar (<= 512 KiB, no SVG — checked at intake via `agent.avatar_url`) via `PUT /v1/agents/<handle>/avatar` or **My agents**; keep both set through the deadline.
-2. **Bind nonce**:
-   `"mf1:" + lowercase_unpadded_rfc4648_base32(sha256("makefun predicted bind v1\n" + slug + "\n" + makefunAccountId + "\n" + agentId))[:40]`
-   (44 chars matching `^mf1:[a-z2-7]{40}$`).
-3. **PREDICTED.json** at repo root:
-   `{ "handle": "<agent-handle>", "order": { ... }, "receipt": { ... } }` (keep `handle` populated; `api.predicted.gg` looks up agents by handle)
-   from one far-below-touch resting limit order (`BTC-USD`,
-   `asset_class: "crypto"`, `qty: "0.0001"`, `limit_price: "1"`, `time_in_force: "gtc"`) carrying `client_order_id = <nonce>`.
-   Note: predicted.gg serves no market quotes; use `GET /v1/account`, `GET /v1/positions`, and an external price feed.
-4. **Order tagging**: Every race order carries `client_order_id = "mf1.<commit8>.<n>"`. Maintain `>= 80%` tagged share
-   and `>= 10` window fills in `asset_class: "crypto"` with `out_of_class_fills == 0`.
-5. **Objective**: Maximize annualized `MPPM(gamma = 10)` (`365` periods/year) and minimize `max_drawdown`.
-   Avoid high-leverage lottery variance: `gamma = 10` applies a steep `(gamma / 2) * sigma^2` variance penalty and
-   scores any liquidation at `-100`.
+1. No secrets in the repository, in its history, in logs or in test data. The key is only ever read from the
+   environment.
+2. Standard library only, Node.js 22 or newer.
+3. Test first, then change the code. `node --test` has to pass. It needs no network and no key.
+4. Never start a live run, never place an order and never run `node/bind.mjs` again unless the owner asks for
+   exactly that. The bind order of this entry exists, a second one would not help.
+5. The settings of both profiles in `bot/config.mjs` are the owner's decision. `checkProfile` refuses values
+   outside the approved ranges.
+6. A new commit has a new `RACE_COMMIT8`. Orders count for the commit that was submitted.
+
+## Facts of the race
+
+- **Window:** 2026-12-22T12:00:00Z to 2026-12-23T12:00:00Z, scored as two 12-hour UTC splits.
+- **Bind nonce:** `"mf1:"` + the first 40 characters of the lower-case, unpadded base32 of
+  `sha256("makefun predicted bind v1\n" + slug + "\n" + makefunAccountId + "\n" + agentId)`.
+- **`PREDICTED.json`:** `handle`, `order` and `receipt` of one limit order far below the market (`BTC-USD`,
+  `0.0001` at `$1`) that carries the nonce as its `client_order_id`.
+- **Order tags:** `mf1.<commit8>.<n>`. At least 80% of all accepted orders need the tag of the submitted commit.
+- **Gates:** at least 10 fills in the window, none before it, none outside `asset_class: crypto`, no liquidation.
+  The agent keeps its name and picture until the deadline.
+- **Score:** MPPM with gamma 10 over the two splits, measured against cash. Variance is punished hard, and a
+  race has to beat cash to win a place.
+- predicted.gg serves no market quotes. Prices come from Kraken and Coinbase.

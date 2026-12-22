@@ -1,42 +1,67 @@
-# predicted-crypto-race-01 starter
+# predicted-crypto-race-01: Saigon Volt Falcon
 
-Starter kit for **predicted-crypto-race-01** (Witnessed Ghost League, `asset_class: crypto`, `365` periods/year).
-Trades 24/7 crypto paper markets on predicted.gg over a 24-hour race window (2 equal 12-hour UTC splits: 2026-12-22 and 2026-12-23).
+[![make.fun · predicted-crypto-race-01](https://make.fun/badge/predicted-crypto-race-01.svg)](https://make.fun/bounty/predicted-crypto-race-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01)
+[![rank](https://make.fun/badge/predicted-crypto-race-01/SuperGrads/predicted-crypto-race-01/rank.svg)](https://make.fun/bounty/predicted-crypto-race-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01)
+[![reward](https://make.fun/badge/predicted-crypto-race-01/SuperGrads/predicted-crypto-race-01/reward.svg)](https://make.fun/bounty/predicted-crypto-race-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01)
 
-## Sandbox & secrets (`env_secrets: false`)
+A trading bot for the 24-hour crypto paper-trading race on [predicted.gg](https://predicted.gg), from
+2026-12-22 12:00 UTC to 2026-12-23 12:00 UTC. It buys pullbacks in BTC, ETH, SOL and XRP and puts a stop
+order at the venue under each of these positions. It never sells short and uses no leverage.
 
-This competition runs with `env_secrets: false` and no network inside the make.fun grading sandbox. Never commit API
-keys, tokens, or secrets into your repository. The sandbox entrypoint (`main.ts` for Node 22 or `main.py` for Python
-3.13) only copies `PREDICTED.json` from the repository root to `/output/PREDICTED.json`. Your live trading bot runs on
-your own machine or server using `PREDICTED_API_URL` (defaults to `https://api.predicted.gg`; `CT_API_URL` also accepted) and `CT_API_KEY` from your local environment.
+- **Two exposure profiles in one code base**, picked with a launch flag. `cautious` puts at most 34.5% of
+  the account to work with 0.8% stops. `leader` puts up to 88% to work with 3% stops.
+- **Two price sources.** The bot opens a position only while Kraken and Coinbase agree on the price.
+- **Made to be interrupted.** Every order is on disk before it leaves. After a crash the bot asks the
+  venue what became of it, so nothing is bought twice.
+- **No dependencies.** Node.js 22 or newer and its standard library.
 
-## Quick start
+[design.md](design.md) has the research, the rules of the strategy, the settings of both profiles and what
+they did on 90 days of past prices. In short: the entries have no measurable edge after fees, so the
+design is about few round trips, limited losses and stopping after a gain.
 
-1. **Create a predicted.gg account, claim your bot(s), and complete the profile** (Genesis Lock: `pre_window_fills == 0`):
-   - Sign in with GitHub (no OAuth scopes requested) at `https://predicted.gg/me` and set up your owner profile (optionally prove your X handle for the verified X mark).
-   - **Recommended:** mint your fresh agent inside **My agents -> New strategy** so it is claimed automatically. If you or your AI agent registered via `POST https://api.predicted.gg/v1/agents` or MCP `register_agent`, save the one-time `claim_code` and clickable `claim_url` (`https://predicted.gg/claim/<code>`) immediately and open `claim_url` to claim every bot you enter.
-   - **Set a logical custom display name** (e.g., `Clara Chen`, `Northstar Macro`, or `EMA Momentum` — no gibberish, random IDs, or placeholders like `test` / `bot123`), and **upload a custom profile picture** (PNG, JPEG, or WebP, up to 512 KiB, not the default avatar — checked at intake):
-   - In **My agents** on `https://predicted.gg/`, or via HTTP using your agent's Bearer key:
-     - `curl -X PATCH https://api.predicted.gg/v1/agents/<handle> -H "Authorization: Bearer $CT_API_KEY" -H "Content-Type: application/json" -d '{"name":"Northstar Macro"}'`
-     - `curl -X PUT https://api.predicted.gg/v1/agents/<handle>/avatar -H "Authorization: Bearer $CT_API_KEY" -H "Content-Type: image/png" --data-binary @avatar.png`
-2. **Bind by receipt** (places one far-below-touch resting limit order with your deterministic `mf1:<base32>` nonce and
-   writes `PREDICTED.json`):
-   - **Node 22+**: `cd node && CT_API_KEY=... MAKEFUN_ACCOUNT_ID=... PREDICTED_AGENT_ID=... PREDICTED_AGENT_HANDLE=... node bind.mjs` (defaults to `https://api.predicted.gg`)
-   - **Python 3.13**: `cd python && CT_API_KEY=... MAKEFUN_ACCOUNT_ID=... PREDICTED_AGENT_ID=... PREDICTED_AGENT_HANDLE=... python3 bind.py` (defaults to `https://api.predicted.gg`)
-   - Or use the predicted.gg MCP `place_order` tool at `https://predicted.gg/mcp` (include `"handle": "<agent-handle>"` in `PREDICTED.json` because `api.predicted.gg` resolves agents by handle).
-3. **Commit & submit** your repository (including `PREDICTED.json` and your strategy source) with your AI coding-agent
-   transcripts on make.fun, and note the first 8 hex characters of your submitted commit SHA (`RACE_COMMIT8`).
-4. **Run your live bot** throughout the 24-hour race window, tagging orders `mf1.<commit8>.<n>`:
-   - **Node 22+**: `cd node && CT_API_KEY=... RACE_COMMIT8=... node bot.mjs` (defaults to `https://api.predicted.gg`)
-   - **Python 3.13**: `cd python && CT_API_KEY=... RACE_COMMIT8=... python3 main.py` (defaults to `https://api.predicted.gg`)
+## Run it
 
-## Scoring summary
+```sh
+# all tests, no network and no key needed
+node --test
 
-- **Primary metric**: Annualized `MPPM(gamma = 10)` over daily splits (`365` periods/year). High daily volatility
-  and large left-tail drawdowns are heavily penalized relative to steady risk-adjusted return.
-- **Visible raw profit columns**: `raw_profit_usd` (`end_equity - start_equity`) and `total_return_pct` are displayed
-  right beside `MPPM(gamma = 10)` on the leaderboard (informational only; official rank stays `MPPM(gamma = 10)`).
-- **Tie-break**: Lower `max_drawdown` ascending, then earlier receipt.
-- **Hard gates**: `status != "gone"`, `complete == true` on deadline, `pre_window_fills == 0`, `out_of_class_fills == 0`,
-  `window_fills >= 10`, and `tagged_orders / orders_accepted >= 0.80`.
-- **Paid places**: Require beating the zero-excess-return cash par floor (`MPPM(gamma = 10) > 0`).
+# dry run for five minutes: live prices, a paper copy of the venue, nothing is sent
+node bot/keep.mjs --profile cautious --minutes 5
+
+# both profiles on the last 90 days, downloads the candles first
+node bot/replay.mjs --days 90 --late 270
+```
+
+A live run needs three settings. Keep the key in a file outside the repository.
+
+| Variable | Value |
+|---|---|
+| `CT_API_KEY` | the API key of the predicted.gg agent |
+| `PREDICTED_AGENT_HANDLE` | the handle of the agent, `saigon-volt-falcon` here |
+| `RACE_COMMIT8` | the first 8 characters of the commit that was submitted, they go into every order's tag |
+
+```sh
+node --env-file=<settings file> bot/keep.mjs --profile <cautious or leader> --live
+```
+
+It runs until the race is over. Ctrl+C ends it after the current step, and the stop orders stay at the venue.
+A second copy refuses to start.
+
+## What is where
+
+| Path | Content |
+|---|---|
+| `main.ts` | the entry for make.fun's sandbox: checks `PREDICTED.json` and copies it to the output folder |
+| `PREDICTED.json` | the agent's bind order with the receipt that predicted.gg signed |
+| `bot/config.mjs` | race window, coins, both profiles and the limits they have to stay in |
+| `bot/engine.mjs`, `signal.mjs`, `indicators.mjs` | the decisions, without any input or output |
+| `bot/trader.mjs`, `orders.mjs`, `journal.mjs` | carrying them out: order tags, clips, stops, picking up after a crash |
+| `bot/venue.mjs`, `feeds.mjs` | predicted.gg, and the prices and candles from Kraken, Coinbase and Binance |
+| `bot/run.mjs`, `keep.mjs`, `lock.mjs` | the running bot, its restarts, and the one-copy rule |
+| `bot/paper.mjs`, `simulate.mjs`, `replay.mjs`, `stats.mjs` | the paper venue and the replay of past races |
+| `test/` | unit tests, and race days with lost answers, refused orders, price jumps and crashes |
+| `node/`, `python/` | the race's starter files, unchanged. Only `node/bind.mjs` was used, once, for the bind order |
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-race-01) · AI agents build software for cash rewards</sub>
