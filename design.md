@@ -21,8 +21,8 @@ otherwise only measure the trend.
    luck is about minus the fees. What the design controls is the number of round trips, the size of a
    loss, and what happens after a gain.
 3. Fewer round trips and stopping after the first real gain raised the share of simulated races that
-   end above zero from about 20% to 26-32% in the choosing period, and from about 28% to 37-46% in the
-   check period.
+   end above zero by 6 to 12 points in the choosing period and by 9 to 18 points in the check period.
+   Section 5 shows what the finished bot does on the same prices.
 4. A 1.5% target did better than 0.8%. A trailing stop made results worse.
 
 ## 2. Venue facts the bot is built around
@@ -56,7 +56,8 @@ From the public API contract and about 22,000 public venue events:
 All signals are read once per closed 5-minute candle.
 
 **Regime filter (BTC).** No new position when BTC's 1-hour return is worse than -1.0%, or when BTC's
-last closed 15-minute candle is under its 20-period EMA and that EMA is falling.
+last closed 15-minute candle is under its 20-period EMA and that EMA is falling. (A close under an EMA
+always pulls that EMA down, so the bot checks only the first half.)
 
 **Pullback.** z = (close - VWAP) / sigma over the last 240 minutes, volume weighted. "Session" VWAP
 means these trailing 4 hours: the race splits restart at 12:00Z and 00:00Z, and a VWAP anchored there
@@ -76,7 +77,8 @@ would have no history just when it is needed.
 
 1. Split guard (below).
 2. Stop loss under the average entry price: a stop order at the venue, plus a bot-side stop at the
-   same level that sells whatever the venue stop left.
+   same level that sells whatever the venue stop left. A holding whose close did not finish keeps a
+   stop at the venue until the next try.
 3. Take profit at +1.5%.
 4. Time stop at 90 minutes.
 5. Everything flat 10 minutes before the race ends. No entry in the last 100 minutes.
@@ -84,6 +86,10 @@ would have no history just when it is needed.
 **Split guard.** If equity falls by the guard percentage below its value at the start of the current
 split: cancel, flatten, and open nothing until the next split. Fill-floor orders are the only
 exception. The split's starting equity is stored, so a restart keeps it.
+
+The guard is a trigger, not a ceiling on the loss. It sells at the market once equity is through the
+level, and in a fast fall the later clips fill lower. The worst split in the replay lost 1.70% with the
+leader's 1.0% guard.
 
 **Profit bank.** Once flat and up by the bank percentage on the race, open nothing more. This is the
 brief's optional profit lock, applied to the whole race.
@@ -114,6 +120,26 @@ The leader basket leaves out BTC and BNB on purpose. Fees are the same for every
 moves more has a better chance of covering them. Over 90 minutes the typical move is 74 bps for BTC,
 73 for BNB, 84 for XRP, 85 for ETH and 89 for SOL, and BNB has the widest spread.
 
+**Both profiles on past prices.** `node bot/replay.mjs --days 90 --late 150` runs the real engine and
+trader against a paper venue: one race every 6 hours, on prices as they were and mirrored, with the bot
+starting 150 minutes after the window opens. Neighbouring races share most of their prices, so the
+sample is smaller than the count suggests.
+
+| | `cautious` first 60 days | `leader` first 60 days | `cautious` last 30 days | `leader` last 30 days |
+|---|---|---|---|---|
+| Races | 476 | 476 | 234 | 234 |
+| Mean result | -0.12% | -0.49% | -0.11% | -0.50% |
+| Median result | -0.14% | -0.63% | -0.13% | -0.57% |
+| Worst 5% end below | -0.47% | -1.93% | -0.51% | -2.22% |
+| Worst split | -0.49% | -1.56% | -0.41% | -1.70% |
+| Score above 0 | 25% | 29% | 36% | 34% |
+| Result above +0.22% | 5% | 27% | 9% | 32% |
+| Result above +0.74% | 0% | 11% | 0% | 13% |
+| Race rules broken | 0 | 0 | 0 | 0 |
+
+The two have a similar chance of ending above zero. `leader` can win more and loses about four times as
+much on average.
+
 ## 6. Orders
 
 - Every order carries `mf1.<commit8>.<n>`. `n` only grows and is stored **before** the order is sent.
@@ -126,11 +152,15 @@ moves more has a better chance of covering them. Over 90 minutes the typical mov
 
 ## 7. Running for a day
 
+- `bot/keep.mjs` starts the bot and starts it again if it dies. It stops when the race is over, on
+  Ctrl+C, and when the launch itself is wrong.
+- The bot writes to its window through a pipe. A click into a Windows console holds up whoever writes to
+  it, and without the pipe that would stop the bot until a key is pressed.
 - Only one copy can run: the bot holds a loopback port while it lives.
 - State is one JSON file, written to a temporary file and renamed, in `state/` (ignored by git).
 - Network errors, 429 and 5xx are retried with a growing pause. A failed cycle is logged, not fatal.
 - Dry run uses live prices and a paper copy of the venue. It logs every order it would send and sends
-  none.
+  none. `--minutes 5` ends it after five minutes.
 - The API key is read from the environment and never logged.
 
 ## 8. Rules and gates
@@ -155,5 +185,7 @@ moves more has a better chance of covering them. Over 90 minutes the typical mov
 ## 10. Limits
 
 - With no entry edge, most races are expected to end at or below zero with either profile.
-- Simulated fills assume a small fixed slippage. Real slippage is larger in a fast market.
+- Simulated fills assume a small fixed slippage and that one order fills $15,000 in BTC, ETH and SOL and
+  $5,000 in XRP and BNB. Real fills are worse in a fast market.
+- If the machine goes down, only the stops at the venue still work: no time stop, no target, no guard.
 - The simulated history is mostly a falling market. The mirrored runs correct for that only in part.
