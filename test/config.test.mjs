@@ -33,6 +33,14 @@ test('a dry run works with nothing set, so it can be tried without the key', () 
   assert.match(launch.commit8, /^[0-9a-f]{8}$/);
 });
 
+test('a dry run can be given an end, a live run cannot', () => {
+  assert.equal(readLaunch(['--profile', 'leader', '--minutes', '3'], {}).minutes, 3);
+  assert.equal(readLaunch(['--profile', 'leader'], {}).minutes, Infinity);
+  assert.throws(() => readLaunch(['--profile', 'leader', '--minutes', 'soon'], {}), /--minutes/);
+  assert.throws(() => readLaunch(['--profile', 'leader', '--minutes'], {}), /--minutes/);
+  assert.throws(() => readLaunch(['--profile', 'leader', '--live', '--minutes', '3'], ENV), /--minutes/);
+});
+
 test('a malformed commit is refused, and no error message shows the key', () => {
   for (const bad of ['FD52DED3', 'fd52ded', 'fd52ded30', 'zzzzzzzz']) {
     assert.throws(

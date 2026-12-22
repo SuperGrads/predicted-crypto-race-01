@@ -1,69 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PROFILES } from '../bot/config.mjs';
-import { createPaper } from '../bot/paper.mjs';
-import { createTrader } from '../bot/trader.mjs';
 import { VenueError } from '../bot/venue.mjs';
-import { fakeClock } from './helpers.mjs';
+import { COMMIT, PRICES, TICKS, bench as newBench, calm, memoryJournal } from './helpers.mjs';
 
 const { leader, cautious } = PROFILES;
 const MIN = 60_000;
-const COMMIT = 'fd52ded3';
 const at = (text) => Date.parse(`2026-12-${text}:00Z`);
-const PRICES = { 'BTC-USD': 45_000, 'ETH-USD': 1_600, 'SOL-USD': 50, 'XRP-USD': 0.75, 'BNB-USD': 440 };
-const TICKS = { 'BTC-USD': '0.1', 'ETH-USD': '0.01', 'SOL-USD': '0.01', 'XRP-USD': '0.00001', 'BNB-USD': '0.01' };
-
-const calm = { z: [0.5, 0.5, 0.5], rsi: [50, 50, 50], up: true };
-const dip = { z: [-1, -1.5, -1], rsi: [45, 40, 45], up: true };
-
-function memoryJournal() {
-  let saved = null;
-  const events = [];
-  return {
-    events,
-    load: () => saved && JSON.parse(saved),
-    save: (state) => (saved = JSON.stringify(state)),
-    event: (type, data) => events.push({ type, ...data }),
-  };
-}
-
-// The real trader and engine on the paper venue. `wrap` lets a test break single calls.
-async function bench({ profile = leader, start = at('22T14:00'), depth = {}, wrap = {} } = {}) {
-  const clock = fakeClock(start + 5_000);
-  const paper = createPaper({ clock, slip: 0, depth });
-  const book = Object.fromEntries(Object.entries(PRICES).map(([s, p]) => [s, { bid: p, ask: p, usable: true }]));
-  const b = { clock, paper, book, journal: memoryJournal(), shape: dip, blocked: false };
-  b.price = (changes) => {
-    for (const [symbol, p] of Object.entries(changes)) book[symbol] = { ...book[symbol], bid: p, ask: p };
-    paper.mark(book);
-  };
-  b.price({});
-  const feed = {
-    quotes: async () => structuredClone(book),
-    market: async () => {
-      const barEnd = Math.floor(clock.now() / (5 * MIN)) * 5 * MIN;
-      return { signals: Object.fromEntries(Object.keys(PRICES).map((s) => [s, b.shape && { barEnd, ...b.shape }])), blocked: b.blocked };
-    },
-  };
-  b.venue = { ...paper };
-  for (const [name, make] of Object.entries(wrap)) b.venue[name] = make(paper, b);
-  b.boot = async () => {
-    b.trader = createTrader({ venue: b.venue, feed, clock, profile, commit8: COMMIT, journal: b.journal, ticks: TICKS });
-    await b.trader.start();
-  };
-  b.wait = async (ms) => {
-    for (const end = clock.now() + ms; clock.now() < end; ) {
-      await clock.sleep(5_000);
-      await b.trader.step();
-    }
-  };
-  b.held = async () => Object.fromEntries((await paper.positions()).map((p) => [p.symbol, p]));
-  b.orders = async () => (await paper.recentOrders()).reverse();
-  b.stops = async () => (await paper.openOrders()).filter((o) => o.type === 'stop');
-  b.numbers = async () => (await b.orders()).map((o) => Number(o.client_order_id.split('.')[2]));
-  await b.boot();
-  return b;
-}
+const bench = (options = {}) => newBench({ profile: leader, start: at('22T14:00'), ...options });
 const value = (p) => Number(p.qty) * Number(p.avg_cost);
 
 test('a leader entry: three positions built in clips, each with a full-size stop', async () => {

@@ -1,0 +1,9 @@
+# Runtime state of the bot (journal, order log) and downloaded candles
+/state/
+/data/
+
+# Never commit keys
+.env*
+*.pem
+*keypair*
+credentials*

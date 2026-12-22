@@ -70,11 +70,15 @@ export function checkProfile(profile) {
 export function readLaunch(argv, env) {
   let name = null;
   let live = false;
+  let minutes = Infinity;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--live') live = true;
     else if (argv[i] === '--profile') name = argv[++i];
+    else if (argv[i] === '--minutes') minutes = Number(argv[++i]);
     else throw new Error(`unknown option ${argv[i]}`);
   }
+  if (!(minutes > 0)) throw new Error('--minutes needs a number of minutes');
+  if (live && minutes !== Infinity) throw new Error('--minutes is for dry runs, a live run lasts until the race ends');
   if (!name || !Object.hasOwn(PROFILES, name)) {
     throw new Error(`--profile must be one of: ${Object.keys(PROFILES).join(', ')}`);
   }
@@ -90,5 +94,5 @@ export function readLaunch(argv, env) {
   if (!/^[0-9a-f]{8}$/.test(commit8)) {
     throw new Error('RACE_COMMIT8 must be the first 8 characters of the submitted commit, in lower-case hex');
   }
-  return { profile, live, commit8, apiKey: env.CT_API_KEY || null, handle: env.PREDICTED_AGENT_HANDLE || null };
+  return { profile, live, minutes, commit8, apiKey: env.CT_API_KEY || null, handle: env.PREDICTED_AGENT_HANDLE || null };
 }

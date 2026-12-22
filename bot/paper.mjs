@@ -60,7 +60,7 @@ export function createPaper({ clock, equity = 100_000, slip = 0.0001, depth = {}
     for (const [id, { due, cancelAt }] of working) {
       const order = orders.get(id);
       if (!isOpen(order)) working.delete(id);
-      else if (cancelAt <= clock.now()) finish(order, 'cancelled', 'user_requested');
+      else if (cancelAt <= clock.now()) finish(order, 'cancelled', 'cancel_requested');
       else if (order.type === 'market' && due <= clock.now()) {
         const quote = last[order.symbol];
         if (!quote) finish(order, 'rejected', 'no_quote');
